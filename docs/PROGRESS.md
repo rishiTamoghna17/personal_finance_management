@@ -1,5 +1,7 @@
 # Progress
 
+- P2 phone verification (2026-11-30): owner installed v0.1.22/build 23 on the Samsung and confirmed the checklist works, including the notification UI and Firefly ledger shortcut. This supersedes the earlier phone-verification-pending notes. P2.5/P2.4 phone acceptance is owner-confirmed. P2 remains open for P2.6's measured learning-quality evaluation; the recorded labeled set is still 12 examples and is not diverse enough for per-type precision/recall.
+
 - Firefly ledger shortcut (2026-11-30): added a persistent “Firefly” header link to the owner's private Tailscale ledger URL on port 8444. Version v0.1.22/build 23 APK compiled successfully as `android-app/dist/my-finance-v0.1.22-build23-firefly-link.apk`; phone install/visual confirmation pending.
 
 - Dashboard notifications entry (2026-11-30): moved the Home screen's long “Needs attention” block into a bell-triggered notification sheet, added an attention dot and a direct Review inbox action. Version set to v0.1.21/build 22 for APK identification. Build/phone verification pending.
