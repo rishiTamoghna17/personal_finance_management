@@ -7,8 +7,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.Manifest
+import android.content.DialogInterface
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.CancellationSignal
+import android.hardware.biometrics.BiometricPrompt
+import androidx.compose.material3.OutlinedButton
 import androidx.core.content.ContextCompat
 import com.google.firebase.messaging.FirebaseMessaging
 import androidx.core.view.WindowCompat
@@ -28,6 +32,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -36,6 +41,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -70,6 +78,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -81,8 +90,12 @@ import org.json.JSONObject
 import java.math.BigDecimal
 import java.net.SocketTimeoutException
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.format.DateTimeFormatter
 import java.util.Currency
 import java.util.Locale
+import java.time.ZoneId
 import java.util.UUID
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
@@ -97,6 +110,9 @@ private enum class AppTab(val title: String, val glyph: String) {
 }
 
 class MainActivity : ComponentActivity() {
+    private var unlocked by mutableStateOf(false)
+    private var biometricMessage by mutableStateOf("")
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val credentials = BridgeCredentials(this)
@@ -139,21 +155,74 @@ class MainActivity : ComponentActivity() {
                     tertiaryContainer = Color(0xFFFFEAD8),
                     onTertiaryContainer = LedgerGreenDark,
                 ),
-            ) { FinanceApp(credentials) }
+            ) {
+                if (unlocked) FinanceApp(credentials) else UnlockScreen(message = biometricMessage, onUnlock = ::requestBiometricUnlock)
+            }
         }
     }
 
-    companion object { const val EXTRA_NOTIFICATION_ROUTE = "notification_route" }
+    override fun onStop() {
+        if (!isChangingConfigurations && unlocked) unlocked = false
+        super.onStop()
+    }
+
+    private fun requestBiometricUnlock() {
+        biometricMessage = ""
+        try {
+            val prompt = BiometricPrompt.Builder(this)
+                .setTitle("Unlock My Finance")
+                .setSubtitle("Authenticate to view your private finance data")
+                .setNegativeButton("Cancel", mainExecutor, DialogInterface.OnClickListener { _, _ -> })
+                .build()
+            prompt.authenticate(CancellationSignal(), mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    unlocked = true
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    biometricMessage = "Unlock was not completed. Check that a fingerprint or face is set up, then try again."
+                }
+            })
+        } catch (_: Exception) {
+            biometricMessage = "Biometric unlock is unavailable. Set up a fingerprint or face in Android Settings."
+        }
+    }
+
+    companion object {
+        const val EXTRA_NOTIFICATION_ROUTE = "notification_route"
+        const val EXTRA_NOTIFICATION_REVIEW_ID = "review_id"
+    }
 }
 
+@Composable
+private fun UnlockScreen(message: String, onUnlock: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("MY FINANCE", color = LedgerGreen, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(12.dp))
+        Text("Unlock to view your finance data", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(18.dp))
+        Button(onClick = onUnlock) { Text("Unlock with biometrics") }
+        if (message.isNotBlank()) Text(message, modifier = Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.error)
+    }
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun FinanceApp(credentials: BridgeCredentials) {
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
     val api = remember(credentials) { BridgeApi(credentials) }
     val scope = rememberCoroutineScope()
+    val activity = context as? ComponentActivity
     var tab by remember {
-        mutableStateOf(if ((context as? ComponentActivity)?.intent?.getStringExtra(MainActivity.EXTRA_NOTIFICATION_ROUTE) == "review") AppTab.Review else AppTab.Home)
+        mutableStateOf(if (activity?.intent?.getStringExtra(MainActivity.EXTRA_NOTIFICATION_ROUTE) == "review" ||
+            activity?.intent?.action == "com.tamoghna.myfinance.OPEN_REVIEW") AppTab.Review else AppTab.Home)
+    }
+    val notificationReviewId = remember {
+        activity?.intent?.let { intent ->
+            intent.getIntExtra(MainActivity.EXTRA_NOTIFICATION_REVIEW_ID,
+                intent.getStringExtra("review_id")?.toIntOrNull() ?: -1).takeIf { it > 0 }
+        }
     }
     var dashboard by remember { mutableStateOf<DashboardData?>(null) }
     var transactionPage by remember { mutableStateOf<TransactionsPage?>(null) }
@@ -164,9 +233,11 @@ private fun FinanceApp(credentials: BridgeCredentials) {
     val chat = remember { mutableStateListOf<Pair<String, String>>() }
     var server by remember { mutableStateOf(credentials.serverUrl()) }
     var tokenInput by remember { mutableStateOf("") }
+    var hmacInput by remember { mutableStateOf("") }
     var messageInput by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(!credentials.hasToken()) }
+    var showNotifications by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf("") }
     var connectionMessage by remember { mutableStateOf("") }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -175,6 +246,9 @@ private fun FinanceApp(credentials: BridgeCredentials) {
                 scope.launch { runCatching { api.registerPushToken(token) } }
             }
         }
+    }
+    val smsPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        connectionMessage = if (granted) "SMS permission enabled. New matching bank messages will be filtered on this phone before upload." else "SMS permission was not granted; the existing forwarder continues to work."
     }
 
     fun enableNotifications() {
@@ -276,17 +350,63 @@ private fun FinanceApp(credentials: BridgeCredentials) {
                     Text("MY FINANCE  ·  v${BuildConfig.VERSION_NAME}  ·  build ${BuildConfig.VERSION_CODE}", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                     Text(tab.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 }
+                if (tab == AppTab.Home) {
+                    val hasNotifications = dashboard?.let { it.alerts.isNotEmpty() || it.reviewCount > 0 } == true
+                    Box {
+                        IconButton(onClick = { showNotifications = true }) {
+                            Icon(painterResource(R.drawable.ic_bell), contentDescription = "Notifications", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (hasNotifications) {
+                            Box(
+                                Modifier.align(Alignment.TopEnd).padding(top = 7.dp, end = 7.dp).size(9.dp)
+                                    .background(MaterialTheme.colorScheme.error, CircleShape)
+                            )
+                        }
+                    }
+                }
+                TextButton(onClick = { uriHandler.openUri("https://finance.tail1cee0a.ts.net:8444/") }) {
+                    Text("Firefly")
+                }
                 TextButton(onClick = { showSettings = !showSettings }) { Text(if (showSettings) "Close" else "⚙ Setup") }
+            }
+
+            if (showNotifications) {
+                ModalBottomSheet(onDismissRequest = { showNotifications = false }) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text("Notifications", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                        val alerts = dashboard?.alerts.orEmpty()
+                        val reviewCount = dashboard?.reviewCount ?: 0
+                        if (alerts.isEmpty() && reviewCount == 0) {
+                            EmptyCard("All caught up", "There are no active alerts or open review items.")
+                        } else {
+                            if (reviewCount > 0) {
+                                Text("$reviewCount open review items", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            alerts.forEach { alert -> AlertCard(alert) { link -> uriHandler.openUri(link) } }
+                        }
+                        OutlinedButton(
+                            onClick = { showNotifications = false; select(AppTab.Review) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Open review inbox") }
+                    }
+                }
             }
 
             if (showSettings) {
                 ConnectionCard(
                     server = server,
                     token = tokenInput,
+                    hmacSecret = hmacInput,
                     saved = credentials.hasToken(),
+                    smsSecretSaved = credentials.hasSmsHmacSecret(),
+                    smsPermissionGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED,
                     busy = busy,
                     onServer = { server = it },
                     onToken = { tokenInput = it },
+                    onHmacSecret = { hmacInput = it },
                     onSave = {
                         val cleaned = server.trim().trimEnd('/')
                         when {
@@ -295,7 +415,10 @@ private fun FinanceApp(credentials: BridgeCredentials) {
                             else -> {
                                 credentials.setServerUrl(cleaned)
                                 if (tokenInput.isNotBlank()) credentials.saveToken(tokenInput.trim())
+                                if (hmacInput.isNotBlank()) credentials.saveSmsHmacSecret(hmacInput.trim())
+                                if (runCatching { SmsOutbox(context).pendingCount() }.getOrDefault(0) > 0) SmsUploadScheduler.enqueue(context)
                                 tokenInput = ""
+                                hmacInput = ""
                                 showSettings = false
                                 connectionMessage = "Connection details saved securely on this phone."
                                 loadHome()
@@ -303,6 +426,12 @@ private fun FinanceApp(credentials: BridgeCredentials) {
                         }
                     },
                     onEnableNotifications = { enableNotifications() },
+                    onEnableSms = {
+                        if (!credentials.hasToken()) errorMessage = "Save the bridge API token first."
+                        else if (!credentials.hasSmsHmacSecret()) errorMessage = "Enter the SMS HMAC secret from the old forwarder's signing setting, then save connection."
+                        else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED) connectionMessage = "SMS monitoring is enabled on this phone."
+                        else smsPermissionLauncher.launch(Manifest.permission.RECEIVE_SMS)
+                    },
                 )
             }
 
@@ -341,8 +470,6 @@ private fun FinanceApp(credentials: BridgeCredentials) {
                 AppTab.Home -> HomeScreen(
                     dashboard, busy,
                     onTransactions = { select(AppTab.Transactions) },
-                    onReviews = { select(AppTab.Review) },
-                    onReconnect = { link -> uriHandler.openUri(link) },
                 )
                 AppTab.Transactions -> TransactionsScreen(transactionPage, busy, onPage = { loadTransactions(it) })
                 AppTab.Goals -> GoalsScreen(goalsData, busy)
@@ -351,6 +478,8 @@ private fun FinanceApp(credentials: BridgeCredentials) {
                     reviews = reviews,
                     history = feedbackHistory,
                     categories = categoryQuestions,
+                    selectedCategoryId = notificationReviewId,
+                    selectedMessageId = notificationReviewId,
                     busy = busy,
                     onLoadHistory = { runRequest {
                         feedbackHistory.clear()
@@ -385,7 +514,10 @@ private fun FinanceApp(credentials: BridgeCredentials) {
                         reviews.addAll(updatedReviews)
                         categoryQuestions.clear()
                         categoryQuestions.addAll(updatedCategories)
-                        connectionMessage = if (always) "Category saved and future payments to this payee will use it." else "Category saved to this payment."
+                        connectionMessage = if (always && question.transactionType == "deposit") {
+                            "Category saved and future deposits from this payer will use it."
+                        } else if (always) "Category saved and future payments to this payee will use it."
+                        else "Category saved to this payment."
                     } },
                 )
             }
@@ -400,13 +532,28 @@ private fun FinanceApp(credentials: BridgeCredentials) {
 private fun ConnectionCard(
     server: String,
     token: String,
+    hmacSecret: String,
     saved: Boolean,
+    smsSecretSaved: Boolean,
+    smsPermissionGranted: Boolean,
     busy: Boolean,
     onServer: (String) -> Unit,
     onToken: (String) -> Unit,
+    onHmacSecret: (String) -> Unit,
     onSave: () -> Unit,
     onEnableNotifications: () -> Unit,
+    onEnableSms: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val pendingSms = remember(context) { runCatching { SmsOutbox(context).pendingCount() }.getOrDefault(0) }
+    val receivedSmsToday = remember(context) { SmsOutbox.receivedToday(context) }
+    val allowlistedSmsToday = remember(context) { SmsOutbox.allowlistedToday(context) }
+    val rejectedSmsToday = remember(context) { SmsOutbox.rejectedToday(context) }
+    val emptySmsToday = remember(context) { SmsOutbox.emptyToday(context) }
+    val queuedSmsToday = remember(context) { SmsOutbox.queuedToday(context) }
+    val duplicateSmsToday = remember(context) { SmsOutbox.duplicatesToday(context) }
+    val filteredToday = remember(context) { SmsOutbox.filteredToday(context) }
+    val queueErrorsToday = remember(context) { SmsOutbox.queueErrorsToday(context) }
     ElevatedCard(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         shape = RoundedCornerShape(20.dp),
@@ -428,6 +575,15 @@ private fun ConnectionCard(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             )
             OutlinedTextField(
+                value = hmacSecret,
+                onValueChange = onHmacSecret,
+                label = { Text("SMS HMAC signing secret") },
+                placeholder = { Text(if (smsSecretSaved) "Already saved securely on this phone" else "From the current SMS forwarder rule") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
                 value = token,
                 onValueChange = onToken,
                 label = { Text("Bridge API token") },
@@ -442,14 +598,19 @@ private fun ConnectionCard(
             TextButton(onClick = onEnableNotifications, modifier = Modifier.fillMaxWidth()) {
                 Text("Enable private notifications")
             }
+            OutlinedButton(onClick = onEnableSms, modifier = Modifier.fillMaxWidth()) {
+                Text(if (smsPermissionGranted) "SMS monitoring enabled" else "Enable on-device SMS")
+            }
+            Text("Only recognized bank sender IDs are processed. Likely OTP/PIN messages are filtered before they are saved or uploaded.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("SMS today: received $receivedSmsToday · allowed $allowlistedSmsToday · sender skipped $rejectedSmsToday · empty $emptySmsToday · filtered $filteredToday · queued $queuedSmsToday · duplicates $duplicateSmsToday · waiting $pendingSms${if (queueErrorsToday > 0) " · errors $queueErrorsToday" else ""}", style = MaterialTheme.typography.bodySmall, color = if (queueErrorsToday > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("On Samsung, set My Finance battery use to Unrestricted so Android can receive new SMS in the background. RCS chats are not SMS and cannot be read by this app.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 
 @Composable
 private fun HomeScreen(
-    data: DashboardData?, busy: Boolean, onTransactions: () -> Unit, onReviews: () -> Unit,
-    onReconnect: (String) -> Unit,
+    data: DashboardData?, busy: Boolean, onTransactions: () -> Unit,
 ) {
     val context = LocalContext.current
     val walletStore = remember(context) { WalletCardStore(context) }
@@ -535,12 +696,6 @@ private fun HomeScreen(
             item {
                 OutlinedButton(onClick = onTransactions, modifier = Modifier.fillMaxWidth()) { Text("See all activity") }
             }
-            item {
-                SectionHeading("Needs attention", "${data.reviewCount} open review items")
-                if (data.alerts.isEmpty() && data.reviewCount == 0) EmptyCard("All caught up", "There are no active alerts right now.")
-                data.alerts.take(4).forEach { alert -> AlertCard(alert, onReconnect) }
-            }
-            item { OutlinedButton(onClick = onReviews, modifier = Modifier.fillMaxWidth()) { Text("Open review inbox") } }
             item { Spacer(Modifier.height(8.dp)) }
         }
         item { PrivateWalletSection(walletCards, data?.accounts?.filter { it.kind == "credit_card" }.orEmpty(), onAdd = { card -> walletCards.add(card); walletStore.save(walletCards) }, onDelete = { card -> walletCards.removeAll { it.id == card.id }; walletStore.save(walletCards) }) }
@@ -890,6 +1045,8 @@ private fun ReviewScreen(
     reviews: List<ReviewMessage>,
     history: List<ReviewMessage>,
     categories: List<CategoryQuestion>,
+    selectedCategoryId: Int?,
+    selectedMessageId: Int?,
     busy: Boolean,
     onLoadHistory: () -> Unit,
     onLabel: (ReviewMessage, FeedbackType) -> Unit,
@@ -898,12 +1055,24 @@ private fun ReviewScreen(
 ) {
     var showHistory by remember { mutableStateOf(false) }
     val visibleReviews = if (showHistory) history else reviews
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val selectedCategoryIndex = categories.indexOfFirst { it.id == selectedCategoryId }
+    val selectedMessageIndex = visibleReviews.indexOfFirst { it.id == selectedMessageId }
+    LaunchedEffect(selectedCategoryId, selectedCategoryIndex, selectedMessageId, selectedMessageIndex, categories.size) {
+        when {
+            selectedCategoryIndex >= 0 -> listState.animateScrollToItem(3 + selectedCategoryIndex)
+            selectedMessageIndex >= 0 -> {
+                val sectionStart = 2 + if (categories.isNotEmpty()) 1 + categories.size else 0
+                listState.animateScrollToItem(sectionStart + 1 + selectedMessageIndex)
+            }
+        }
+    }
+    LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { Text("Categorize payments and correct unclear messages", modifier = Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         item { OutlinedButton(enabled = !busy, onClick = { showHistory = !showHistory; if (showHistory && history.isEmpty()) onLoadHistory() }, modifier = Modifier.fillMaxWidth()) { Text(if (showHistory) "Back to open reviews" else "View and correct saved labels") } }
         if (categories.isNotEmpty()) item { SectionHeading("Payment categories", "${categories.size} waiting") }
         items(categories, key = { "category-${it.id}" }) { question ->
-            CategoryQuestionCard(question, busy) { name, always -> onCategory(question, name, always) }
+            CategoryQuestionCard(question, busy, highlighted = question.id == selectedCategoryId) { name, always -> onCategory(question, name, always) }
         }
         if (visibleReviews.isNotEmpty()) item { SectionHeading(if (showHistory) "Saved message labels" else "Message review", if (showHistory) "Tap a label to correct it" else "Corrections guide future local classification") }
         if (visibleReviews.isEmpty() && categories.isEmpty()) {
@@ -911,7 +1080,8 @@ private fun ReviewScreen(
             if (busy) item { LoadingCard() }
         } else {
             items(visibleReviews, key = { "message-${it.id}" }) { item ->
-                ReviewCard(item, busy, onLabel = { label -> onLabel(item, label) },
+                ReviewCard(item, busy, highlighted = item.id == selectedMessageId,
+                    onLabel = { label -> onLabel(item, label) },
                     onAccept = { correction -> onAccept(item, correction) })
             }
         }
@@ -920,13 +1090,15 @@ private fun ReviewScreen(
 }
 
 @Composable
-private fun CategoryQuestionCard(question: CategoryQuestion, busy: Boolean, onApply: (String, Boolean) -> Unit) {
+private fun CategoryQuestionCard(question: CategoryQuestion, busy: Boolean, highlighted: Boolean = false, onApply: (String, Boolean) -> Unit) {
     var menuOpen by remember(question.id) { mutableStateOf(false) }
     var selected by remember(question.id) { mutableStateOf(question.suggested.firstOrNull().orEmpty()) }
     var always by remember(question.id) { mutableStateOf(false) }
-    ElevatedCard(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+    ElevatedCard(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().then(
+        if (highlighted) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(20.dp)) else Modifier
+    )) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(question.payee.ifBlank { "Uncategorized payment" }, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(question.payee.ifBlank { if (question.transactionType == "deposit") "Uncategorized deposit" else "Uncategorized payment" }, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Text("${formatInr(question.amountPaise)} · ${question.date} · ${question.account}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (question.suggested.isNotEmpty()) {
                 Text("Suggested from your past choices: ${question.suggested.joinToString()}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
@@ -943,7 +1115,7 @@ private fun CategoryQuestionCard(question: CategoryQuestion, busy: Boolean, onAp
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = always, onCheckedChange = { always = it })
-                Text("Use for future payments to this payee", style = MaterialTheme.typography.bodySmall)
+                Text(if (question.transactionType == "deposit") "Use for future deposits from this payer" else "Use for future payments to this payee", style = MaterialTheme.typography.bodySmall)
             }
             Button(enabled = !busy && selected.isNotBlank(), onClick = { onApply(selected, always) }) {
                 Text(if (always) "Save category and rule" else "Save category")
@@ -972,7 +1144,9 @@ private fun TransactionCard(item: FinanceTransaction, expanded: Boolean = false)
         Row(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(item.payee.ifBlank { item.description.ifBlank { "Ledger transaction" } }, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                Text("${item.date} · ${item.category.ifBlank { "Uncategorised" }}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val time = formatTransactionTime(item.occurredAt)
+                val dateAndTime = listOfNotNull(item.date.takeIf { it.isNotBlank() }, time).joinToString(" · ")
+                Text(listOf(dateAndTime, item.category.ifBlank { "Uncategorised" }).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (expanded && item.description.isNotBlank() && item.description != item.payee) {
                     Text(item.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("${item.type.replace('_', ' ')} · ${item.source} → ${item.destination}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -980,6 +1154,16 @@ private fun TransactionCard(item: FinanceTransaction, expanded: Boolean = false)
             }
             Text(formatInr(item.amountPaise), color = if (item.type == "deposit") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
         }
+    }
+}
+
+private fun formatTransactionTime(value: String): String? {
+    if (value.isBlank()) return null
+    val formatter = DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())
+    return runCatching {
+        OffsetDateTime.parse(value).toInstant().atZone(ZoneId.systemDefault()).format(formatter)
+    }.getOrElse {
+        runCatching { LocalDateTime.parse(value.replace(' ', 'T')).format(formatter) }.getOrNull()
     }
 }
 
@@ -1032,11 +1216,18 @@ private fun AlertCard(alert: FinanceAlert, onReconnect: (String) -> Unit) {
 private fun ReviewCard(
     item: ReviewMessage,
     busy: Boolean,
+    highlighted: Boolean = false,
     onLabel: (FeedbackType) -> Unit,
     onAccept: (StructuredCorrection) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var showOriginalMessage by remember(item.id) { mutableStateOf(false) }
+    var showManualDetails by remember(item.id, item.suggestion?.status) { mutableStateOf(false) }
     val suggestion = item.suggestion
+    val transactionLabels = setOf("transaction_alert", "card_bill_payment", "refund_reversal")
+    val hasCheckedSuggestion = suggestion?.status == "ok"
+    val transactionLike = hasCheckedSuggestion || item.feedback in transactionLabels ||
+        (suggestion?.status != "not_transaction" && suggestion?.messageType?.let { it in transactionLabels } == true)
     var amount by remember(item.id, suggestion?.status, suggestion?.amountPaise) {
         mutableStateOf(suggestion?.amountPaise?.let(::paiseInput).orEmpty())
     }
@@ -1056,7 +1247,9 @@ private fun ReviewCard(
         mutableStateOf(suggestion?.reference.orEmpty())
     }
     var directionMenuOpen by remember { mutableStateOf(false) }
-    ElevatedCard(shape = RoundedCornerShape(21.dp), modifier = Modifier.fillMaxWidth()) {
+    ElevatedCard(shape = RoundedCornerShape(21.dp), modifier = Modifier.fillMaxWidth().then(
+        if (highlighted) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(21.dp)) else Modifier
+    )) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(item.sender.ifBlank { "Bank message" }, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
@@ -1064,23 +1257,38 @@ private fun ReviewCard(
                     Text(item.reason.replace('_', ' '), modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
                 }
             }
-            Text(item.text.ifBlank { "Message text is unavailable" }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+            TextButton(onClick = { showOriginalMessage = !showOriginalMessage }) {
+                Text(if (showOriginalMessage) "Hide original bank message" else "Show original bank message")
+            }
+            if (showOriginalMessage) {
+                Text(item.text.ifBlank { "Message text is unavailable" }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+            }
+            suggestion?.messageType?.takeIf { it.isNotBlank() }?.let { predictedType ->
+                val label = feedbackTypes.firstOrNull { it.code == predictedType }?.title ?: "Other"
+                Text("AI message-type hint: $label. Review or correct it below; this hint does not dismiss or post anything.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            }
             Text(item.sentAt.take(16).replace('T', ' '), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (item.reason == "unparsed" || item.reason == "unknown_sender") {
                 if (item.feedback != null) Text("Saved label: ${feedbackTypes.firstOrNull { it.code == item.feedback }?.title ?: item.feedback} · ${item.status}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                Button(enabled = !busy && (item.status == "open" || item.feedback != null), onClick = { expanded = true }) { Text("Correct message type") }
-                androidx.compose.material3.DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                    feedbackTypes.forEach { choice ->
-                        androidx.compose.material3.DropdownMenuItem(text = { Text(choice.title) }, onClick = { expanded = false; onLabel(choice) })
+                androidx.compose.foundation.layout.Box {
+                    Button(enabled = !busy && (item.status == "open" || item.feedback != null), onClick = { expanded = true }) { Text("Correct message type") }
+                    androidx.compose.material3.DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                        feedbackTypes.forEach { choice ->
+                            androidx.compose.material3.DropdownMenuItem(text = { Text(choice.title) }, onClick = { expanded = false; onLabel(choice) })
+                        }
                     }
                 }
+                Text("Choose the right message label. This helps future classification; it does not save a transaction.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (item.status == "open") {
-                    Text(
-                        if (suggestion?.status == "ok" && suggestion.amountPaise != null)
-                            "Check or correct the suggested details. If any are missing, enter them from the message. Amount and account digits are checked against the original; nothing is accepted until you tap below."
-                        else
-                            "Enter the transaction details from the message. Amount and account digits are checked against the original; nothing is accepted until you tap below.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (hasCheckedSuggestion || showManualDetails) {
+                        Text(
+                            if (hasCheckedSuggestion)
+                                "Suggested details are filled in. Review them, change anything needed, then save. The amount and account digits are checked against the message."
+                            else
+                                "No checked details are available. Enter the missing details only if this is a real transaction; nothing is added until you review and save.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     OutlinedTextField(
                         value = amount, onValueChange = { amount = it }, label = { Text("Amount (₹)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), maxLines = 1,
@@ -1110,7 +1318,25 @@ private fun ReviewCard(
                     Button(
                         enabled = !busy && amount.isNotBlank() && accountLast4.isNotBlank() && date.isNotBlank(),
                         onClick = { onAccept(StructuredCorrection(amount, direction, accountLast4, date, counterparty, reference)) },
-                    ) { Text("Accept corrected transaction") }
+                    ) { Text("Review and save transaction") }
+                    if (!hasCheckedSuggestion) {
+                        TextButton(enabled = !busy, onClick = { showManualDetails = false }) { Text("Hide details") }
+                    }
+                    } else if (transactionLike) {
+                        Text(
+                            "This message is marked as a transaction, but no checked details are ready. Nothing has been added.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        OutlinedButton(enabled = !busy, onClick = { showManualDetails = true }) {
+                            Text("Enter details manually")
+                        }
+                    } else {
+                        Text(
+                            if (suggestion?.status == "not_transaction")
+                                "This looks like a ${feedbackTypes.firstOrNull { it.code == suggestion.messageType }?.title?.lowercase() ?: "non-transaction"}. No transaction details are needed unless you correct the message type."
+                            else
+                                "Choose or correct the message type first. Transaction details are only needed for a real payment.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 } else if (suggestion?.status == "ok" && item.status != "open") {
                     Text("This review is closed. Correct the saved message type above to reopen it before changing transaction details.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -21,20 +21,36 @@ internal class BridgeCredentials(context: Context) {
     }
 
     fun hasToken(): Boolean = prefs.contains(KEY_TOKEN)
+    fun hasSmsHmacSecret(): Boolean = prefs.contains(KEY_SMS_HMAC)
+
+    fun saveSmsHmacSecret(secret: String) {
+        require(secret.isNotBlank()) { "SMS signing secret cannot be empty" }
+        saveEncrypted(KEY_SMS_HMAC, secret)
+    }
+
+    fun readSmsHmacSecret(): String = readEncrypted(KEY_SMS_HMAC)
 
     fun saveToken(token: String) {
         require(token.isNotBlank()) { "Token cannot be empty" }
+        saveEncrypted(KEY_TOKEN, token)
+    }
+
+    private fun saveEncrypted(key: String, value: String) {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, secretKey())
-        val encrypted = cipher.doFinal(token.toByteArray(Charsets.UTF_8))
+        val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
         val packed = cipher.iv + encrypted
-        check(prefs.edit().putString(KEY_TOKEN, Base64.encodeToString(packed, Base64.NO_WRAP)).commit()) {
-            "Could not save the encrypted token"
+        check(prefs.edit().putString(key, Base64.encodeToString(packed, Base64.NO_WRAP)).commit()) {
+            "Could not save encrypted connection data"
         }
     }
 
     fun readToken(): String {
-        val packed = prefs.getString(KEY_TOKEN, null)?.let { Base64.decode(it, Base64.NO_WRAP) } ?: return ""
+        return readEncrypted(KEY_TOKEN)
+    }
+
+    private fun readEncrypted(key: String): String {
+        val packed = prefs.getString(key, null)?.let { Base64.decode(it, Base64.NO_WRAP) } ?: return ""
         require(packed.size > GCM_IV_BYTES) { "Saved token data is invalid" }
         val iv = packed.copyOfRange(0, GCM_IV_BYTES)
         val encrypted = packed.copyOfRange(GCM_IV_BYTES, packed.size)
@@ -67,6 +83,7 @@ internal class BridgeCredentials(context: Context) {
         const val KEY_ALIAS = "my-finance-bridge-token"
         const val KEY_SERVER = "server_url"
         const val KEY_TOKEN = "encrypted_bridge_token"
+        const val KEY_SMS_HMAC = "encrypted_sms_hmac_secret"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val GCM_IV_BYTES = 12
         const val GCM_TAG_BITS = 128

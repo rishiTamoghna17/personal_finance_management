@@ -3,6 +3,7 @@ package com.tamoghna.myfinance
 internal data class FinanceTransaction(
     val id: String,
     val date: String,
+    val occurredAt: String,
     val type: String,
     val description: String,
     val payee: String,
@@ -56,6 +57,7 @@ internal data class ReviewMessage(
 internal data class TransactionSuggestion(
     val status: String,
     val reason: String = "",
+    val messageType: String = "",
     val amountPaise: Long? = null,
     val direction: String = "debit",
     val accountLast4: String = "",
@@ -76,6 +78,7 @@ internal data class StructuredCorrection(
 internal data class CategoryQuestion(
     val id: Int,
     val payee: String,
+    val transactionType: String,
     val amountPaise: Long,
     val date: String,
     val account: String,

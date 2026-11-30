@@ -25,7 +25,8 @@ class FinanceMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         val kind = message.data["kind"] ?: return
         val route = message.data["route"]?.takeIf { it == "review" } ?: "home"
-        val body = when (kind) {
+        val reviewId = message.data["review_id"]
+        val body = message.notification?.body?.takeIf { it.isNotBlank() } ?: when (kind) {
             "category_needed" -> "A payment needs a category. Open the app to review."
             "review_waiting" -> "An item needs your review. Open the app to see details."
             "reconnect_google" -> "A connected service needs attention. Open the app to reconnect."
@@ -37,9 +38,10 @@ class FinanceMessagingService : FirebaseMessagingService() {
         val openApp = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(MainActivity.EXTRA_NOTIFICATION_ROUTE, route)
+            reviewId?.let { putExtra(MainActivity.EXTRA_NOTIFICATION_REVIEW_ID, it.toIntOrNull() ?: -1) }
         }
         val pending = PendingIntent.getActivity(
-            this, route.hashCode(), openApp,
+            this, reviewId?.hashCode() ?: route.hashCode(), openApp,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)

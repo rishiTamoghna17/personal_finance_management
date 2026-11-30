@@ -114,6 +114,7 @@ class TransactionsView(APIView):
                     "id": str(split.get("transaction_journal_id") or f"{group.get('id', '')}-{index}"),
                     "group_id": str(group.get("id", "")),
                     "date": (split.get("date") or attrs.get("created_at") or "")[:10],
+                    "occurred_at": split.get("date") or attrs.get("created_at") or "",
                     "type": split.get("type") or attrs.get("transaction_type") or "unknown",
                     "description": split.get("description") or attrs.get("group_title") or "Transaction",
                     "payee": split.get("destination_name") if split.get("type") == "withdrawal" else split.get("source_name"),

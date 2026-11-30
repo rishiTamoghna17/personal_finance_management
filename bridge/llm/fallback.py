@@ -10,6 +10,8 @@ from . import masking, providers
 
 SYSTEM = (
     "You read one message from an Indian bank or card issuer. Reply with JSON only, with these keys: "
+    '"message_type" (exactly one of "transaction_alert", "promotion", "card_bill_payment", "failed_payment", '
+    '"refund_reversal", "due_reminder", or "other"), '
     '"is_transaction" (true if money actually moved: money paid, spent, withdrawn or debited, AND money received, '
     'got or credited all count), "amount" (exactly as written, e.g. "1,234.50"), '
     '"direction" ("debit" if money left the account or card, "credit" if it came in), '
@@ -94,4 +96,12 @@ def suggest(raw):
     answer = providers.ask(SYSTEM, examples + "Current message:\n" + masked)
     if isinstance(answer, dict):
         answer = {k: masking.unmask(v, mapping) for k, v in answer.items()}
-    return check(answer, raw.body, raw.sent_at)
+    valid_types = {"transaction_alert", "promotion", "card_bill_payment", "failed_payment",
+                   "refund_reversal", "due_reminder", "other"}
+    if not isinstance(answer, dict) or answer.get("message_type") not in valid_types:
+        raise Rejected("model did not return a valid message-type hint")
+    message_type = answer["message_type"]
+    if answer.get("is_transaction") is not True:
+        # Keep the item open for owner review; this prediction never ignores or closes a message.
+        return {"status": "not_transaction", "message_type": message_type}
+    return {"message_type": message_type, **check(answer, raw.body, raw.sent_at)}

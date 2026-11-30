@@ -21,8 +21,8 @@ android {
         applicationId = "com.tamoghna.myfinance"
         minSdk = 28
         targetSdk = 36
-        versionCode = 8
-        versionName = "0.1.7"
+        versionCode = 23
+        versionName = "0.1.22"
     }
 
     buildFeatures {
@@ -47,5 +47,6 @@ dependencies {
     implementation(libs.mlkit.text.recognition)
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
+    implementation(libs.androidx.work.runtime.ktx)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

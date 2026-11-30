@@ -41,7 +41,7 @@ def _fingerprint(kind, key):
     return hmac.new(secret, canonical.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
-def send_event(device, kind, key):
+def send_event(device, kind, key, display_body=None, review_id=None):
     from .models import PushDelivery
 
     event_hash = _fingerprint(kind, key)
@@ -51,12 +51,19 @@ def send_event(device, kind, key):
     if session is None:
         return False
     title, body = GENERIC[kind]
+    if kind == "category_needed" and display_body:
+        title, body = "Categorization needed", display_body[:200]
     payload = {
         "message": {
             "token": device.token,
             "notification": {"title": title, "body": body},
-            "data": {"kind": kind, "route": "review" if kind in ("category_needed", "review_waiting") else "home"},
-            "android": {"priority": "NORMAL", "notification": {"channel_id": "finance_updates", "visibility": "PRIVATE"}},
+            "data": {"kind": kind, "route": "review" if kind in ("category_needed", "review_waiting") else "home",
+                     **({"review_id": str(review_id)} if review_id is not None else {})},
+            "android": {"priority": "NORMAL", "notification": {
+                "channel_id": "finance_updates", "visibility": "PRIVATE",
+                **({"click_action": "com.tamoghna.myfinance.OPEN_REVIEW"}
+                   if kind in ("category_needed", "review_waiting") else {}),
+            }},
         }
     }
     url = f"https://fcm.googleapis.com/v1/projects/{settings.FCM_PROJECT_ID}/messages:send"
@@ -93,18 +100,35 @@ def dispatch_alerts():
         data = alert.get("data") or {}
         if alert_type == "category_needed":
             kind, key = "category_needed", data.get("review_id")
+            from advisor.render import inr
+            direction = "from" if data.get("transaction_type") == "deposit" else "to"
+            display_body = f"{inr(data.get('amount_paise', 0))} {direction} {data.get('payee', 'a counterparty')} needs a category."
         elif "reconnect" in alert_type:
             kind, key = "reconnect_google", [alert_type, data.get("connected_at")]
+            display_body = None
         elif alert_type in ("due_soon", "card_due_unpaid"):
             kind, key = "due", [alert_type, data]
+            display_body = None
         elif alert_type == "review_waiting":
-            kind, key = "review_waiting", data.get("count", 0)
+            # Send separate idempotent notifications below so each one opens the exact item.
+            continue
         else:
             kind, key = "alert", [alert_type, data]
+            display_body = None
         if key is None:
             continue
         for device in devices.iterator():
-            sent += int(send_event(device, kind, key))
+            sent += int(send_event(device, kind, key, display_body,
+                                   review_id=key if kind == "category_needed" else None))
+    from ingest.models import ReviewItem
+
+    open_items = ReviewItem.objects.filter(
+        status=ReviewItem.Status.OPEN, raw__isnull=False,
+        reason__in=(ReviewItem.Reason.UNPARSED, ReviewItem.Reason.UNKNOWN_SENDER),
+    ).only("pk")
+    for item in open_items.iterator():
+        for device in devices.iterator():
+            sent += int(send_event(device, "review_waiting", f"review:{item.pk}", review_id=item.pk))
     return {"enabled": True, "sent": sent}
 
 

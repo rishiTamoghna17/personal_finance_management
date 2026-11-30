@@ -210,6 +210,10 @@ def finish(state, code, now=None, address_of=None):
     creds = flow.credentials
     if set(creds.scopes or []) - set(scopes_for(connection)):
         raise ReconnectError("Google granted more access than asked for; nothing was saved")
+    granted_scopes = set(creds.scopes or [])
+    missing_scopes = set(scopes_for(connection)) - granted_scopes
+    if creds.scopes and missing_scopes:
+        raise ReconnectError(f"Google did not grant the requested access ({', '.join(sorted(missing_scopes))}); nothing was saved")
     if not creds.refresh_token:
         raise ReconnectError("Google did not return a lasting sign-in; try the link again")
     address = (address_of or _address)(connection, creds)

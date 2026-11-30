@@ -8,6 +8,10 @@ For a replacement VM, keep the same ARM shape and boot volume within the remaini
 
 ## Current deployment state (last verified 2026-11-20)
 
+- **Message review notifications (2026-11-21):** deployed `bridge/advisor/push.py` to `~/finance`, rebuilt the bridge image, and restarted bridge/worker/beat. `python manage.py check` passed. Each open unparsed/unknown-sender message review now has a deduplicated generic private push with an opaque review ID; FCM accepted the initial batch for 8 pending message reviews. Android v0.1.18/build 19 is installed; tap-through confirmation is pending.
+
+- **Activity timestamp API update (2026-11-21):** copied the one-field-compatible `occurred_at` addition to `~/finance/bridge/firefly/views.py`, rebuilt only the bridge service, and confirmed `manage.py check` passes. An authenticated live transaction request returned the existing date plus a full timestamp with its `+05:30` offset. The Android v0.1.12/build 13 APK is installed on the owner's Samsung. No ledger data changed.
+
 - The project is cloned at `~/finance` on the VM. The `.env`, `accounts.yaml`, `goals.yaml`, Google client files, and Firefly OAuth signing keys were transferred over SSH; file permissions are restricted to the VM account.
 - The latest Drive snapshot `ac4afbd9` was restored to both PostgreSQL databases and the bridge and categoriser data volumes. The restored ledger has 29 Firefly journals and the bridge has 104 raw messages and 29 ledger entries.
 - Docker Compose is installed. Firefly 6.7.9, PostgreSQL, Redis, bridge, both Nginx UIs, categoriser, Ollama, Firefly cron, and the Drive backup scheduler are running. Django system check and authenticated bridge health pass.

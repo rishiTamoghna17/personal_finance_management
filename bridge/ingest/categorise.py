@@ -1,4 +1,4 @@
-"""Ask the owner for a category when a posted payment has none (M7 addition, approved 2026-11-15).
+"""Ask the owner for a category when a posted payment or deposit has none.
 
 A few minutes after the bridge posts a withdrawal, the AI categoriser has had its chance. If Firefly still shows no
 category, a `category_needed` review item is opened; the alert (later a phone notification) offers the owner's
@@ -30,18 +30,21 @@ class CategoryError(Exception):
     pass
 
 
-def _withdrawals(client, since):
-    """[(group id, split)] for every withdrawal since a date."""
+def _transactions(client, since):
+    """[(group id, split)] for every withdrawal and deposit since a date (transfers stay excluded)."""
     out, page = [], 1
-    while True:
-        body = client._request("GET", "transactions", params={"type": "withdrawal", "start": since.isoformat(),
-                                                               "page": page, "limit": 50})
-        for group in body.get("data", []):
-            for split in group["attributes"]["transactions"]:
-                out.append((str(group["id"]), split))
-        if page >= int(body.get("meta", {}).get("pagination", {}).get("total_pages", 1)):
-            return out
-        page += 1
+    for kind in ("withdrawal", "deposit"):
+        page = 1
+        while True:
+            body = client._request("GET", "transactions", params={"type": kind, "start": since.isoformat(),
+                                                                   "page": page, "limit": 50})
+            for group in body.get("data", []):
+                for split in group["attributes"]["transactions"]:
+                    out.append((str(group["id"]), split))
+            if page >= int(body.get("meta", {}).get("pagination", {}).get("total_pages", 1)):
+                break
+            page += 1
+    return out
 
 
 def category_names(client):
@@ -49,25 +52,28 @@ def category_names(client):
 
 
 def _past_categories(splits):
-    """{payee: [most used categories, best first]} from payments that already have one."""
+    """{(direction, counterparty): [most used categories, best first]} from categorized entries."""
     seen = {}
     for _, split in splits:
         if split.get("category_name"):
-            seen.setdefault(split.get("destination_name", ""), Counter())[split["category_name"]] += 1
+            direction = split.get("type", "withdrawal")
+            party = split.get("destination_name", "") if direction == "withdrawal" else split.get("source_name", "")
+            seen.setdefault((direction, party), Counter())[split["category_name"]] += 1
     return {payee: [name for name, _ in counts.most_common(3)] for payee, counts in seen.items()}
 
 
 def check(now=None, client=None):
-    """Every few minutes (Celery): open an item for each bridge-posted withdrawal without a category, and close
+    """Every few minutes (Celery): ask for categories on posted withdrawals/deposits, and close
     open items whose payment got a category elsewhere (Firefly, the categoriser page or a rule)."""
     now = now or timezone.now()
     client = client or FireflyClient.from_settings()
     since = dt.date.fromisoformat(settings.INGEST_LEDGER_START)
-    splits = _withdrawals(client, since)
+    splits = _transactions(client, since)
     by_group = {gid: split for gid, split in splits}
     past = _past_categories(splits)
     entries = {e.firefly_group_id: e for e in LedgerEntry.objects.filter(
-        status=LedgerEntry.Status.POSTED, type=LedgerEntry.Type.WITHDRAWAL, firefly_group_id__in=list(by_group),
+        status=LedgerEntry.Status.POSTED, type__in=(LedgerEntry.Type.WITHDRAWAL, LedgerEntry.Type.DEPOSIT),
+        firefly_group_id__in=list(by_group),
         posted_at__lte=now - dt.timedelta(minutes=WAIT_MINUTES))}
     asked = set(ReviewItem.objects.filter(reason=ReviewItem.Reason.CATEGORY_NEEDED).values_list("entry_id", flat=True))
     opened = closed = 0
@@ -75,13 +81,14 @@ def check(now=None, client=None):
         split = by_group[gid]
         if split.get("category_name") or entry.pk in asked or "valuation" in (split.get("tags") or []):
             continue
-        payee = split.get("destination_name", "") or entry.counterparty
+        direction = split.get("type") or entry.type
+        payee = (split.get("destination_name", "") if direction == "withdrawal" else split.get("source_name", "")) or entry.counterparty
         ReviewItem.objects.create(
             entry=entry, reason=ReviewItem.Reason.CATEGORY_NEEDED, detail=payee[:300],
             suggestion={"kind": "category", "group_id": gid, "journal_id": str(split.get("transaction_journal_id", "")),
                         "payee": payee, "amount_paise": abs(to_paise(split["amount"])),
                         "date": split["date"][:10], "account": split.get("source_name", ""),
-                        "suggested": past.get(payee, [])})
+                        "transaction_type": direction, "suggested": past.get((direction, payee), [])})
         opened += 1
     for item in ReviewItem.objects.filter(reason=ReviewItem.Reason.CATEGORY_NEEDED, status=ReviewItem.Status.OPEN):
         split = by_group.get(item.suggestion.get("group_id"))
@@ -118,13 +125,16 @@ def _rule_group_id(client):
         "active": True})["data"]["id"])
 
 
-def _ensure_rule(client, payee, name):
-    """One Firefly rule per payee: withdrawals to this payee get this category. An existing rule is updated."""
-    title = f"Category for {payee}"[:255]
+def _ensure_rule(client, payee, name, direction="withdrawal"):
+    """One direction-specific Firefly rule per counterparty."""
+    if direction not in {"withdrawal", "deposit"}:
+        raise CategoryError("rules are supported only for payments and deposits")
+    title = f"Category {'for' if direction == 'withdrawal' else 'from'} {payee}"[:255]
+    account_trigger = "destination_account_is" if direction == "withdrawal" else "source_account_is"
     body = {"title": title, "rule_group_id": _rule_group_id(client), "trigger": "store-journal", "active": True,
             "strict": True, "stop_processing": False,
-            "triggers": [{"type": "transaction_type", "value": "withdrawal", "active": True, "stop_processing": False},
-                         {"type": "destination_account_is", "value": payee, "active": True, "stop_processing": False}],
+            "triggers": [{"type": "transaction_type", "value": direction, "active": True, "stop_processing": False},
+                         {"type": account_trigger, "value": payee, "active": True, "stop_processing": False}],
             "actions": [{"type": "set_category", "value": name, "active": True, "stop_processing": False}]}
     for rule in client.list_all("rules"):
         if rule["attributes"]["title"] == title:
@@ -146,10 +156,12 @@ def choose(item, name, always, client=None):
         rule = None
         also = []
         payee = item.suggestion.get("payee", "")
+        direction = item.suggestion.get("transaction_type", "withdrawal")
         if always and payee:
-            rule = _ensure_rule(client, payee, name)
+            rule = _ensure_rule(client, payee, name, direction)
             others = ReviewItem.objects.filter(reason=ReviewItem.Reason.CATEGORY_NEEDED, status=ReviewItem.Status.OPEN,
-                                               suggestion__payee=payee).exclude(pk=item.pk)
+                                               suggestion__payee=payee,
+                                               suggestion__transaction_type=direction).exclude(pk=item.pk)
             for other in others:
                 _set_on_transaction(client, other, name)
                 _close(other, f"category {name} (same payee)")
@@ -176,9 +188,12 @@ def alerts():
     for item in items.order_by("created_at"):
         s = item.suggestion
         out.append({"type": "category_needed", "severity": "low",
-                    "message": f"Which category is {inr(s['amount_paise'])} to {s['payee']} on {s['date']}?",
+                    "message": (f"Which category is {inr(s['amount_paise'])} {'to' if s.get('transaction_type', 'withdrawal') == 'withdrawal' else 'from'} "
+                                f"{s['payee']} on {s['date']}?"),
                     "data": {"review_id": item.pk, "payee": s["payee"], "amount_paise": s["amount_paise"],
-                             "date": s["date"], "account": s["account"], "suggested": s.get("suggested", []),
+                             "date": s["date"], "account": s["account"],
+                             "transaction_type": s.get("transaction_type", "withdrawal"),
+                             "suggested": s.get("suggested", []),
                              "choices": names,
                              "answer": f"POST /api/v1/review/{item.pk}/category "
                                        '{"category": "<name>", "always": true|false}'}})

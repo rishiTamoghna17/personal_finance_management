@@ -10,6 +10,8 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
 import java.time.LocalDate
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
 
 internal class BridgeApi(private val credentials: BridgeCredentials) {
     suspend fun registerPushToken(token: String) = withContext(Dispatchers.IO) {
@@ -18,6 +20,14 @@ internal class BridgeApi(private val credentials: BridgeCredentials) {
 
     suspend fun removePushToken(token: String) = withContext(Dispatchers.IO) {
         request("DELETE", "/api/v1/notifications/device", JSONObject().put("token", token))
+    }
+
+    suspend fun ingestSms(payload: JSONObject) = withContext(Dispatchers.IO) {
+        val bytes = payload.toString().toByteArray(Charsets.UTF_8)
+        val mac = Mac.getInstance("HmacSHA256")
+        mac.init(SecretKeySpec(credentials.readSmsHmacSecret().toByteArray(Charsets.UTF_8), "HmacSHA256"))
+        val signature = mac.doFinal(bytes).joinToString("") { "%02x".format(it) }
+        request("POST", "/api/v1/ingest/sms", payload, mapOf("X-Signature" to signature))
     }
 
     suspend fun dashboard(): DashboardData = withContext(Dispatchers.IO) {
@@ -94,6 +104,7 @@ internal class BridgeApi(private val credentials: BridgeCredentials) {
                 suggestion = checked?.let { value ->
                     TransactionSuggestion(
                         status = value.optString("status"), reason = value.optString("reason"),
+                        messageType = value.optString("message_type"),
                         amountPaise = if (value.has("amount_paise")) value.optLong("amount_paise") else null,
                         direction = value.optString("direction", "debit"),
                         accountLast4 = value.optString("account_last4"),
@@ -114,6 +125,7 @@ internal class BridgeApi(private val credentials: BridgeCredentials) {
             val data = alert.optJSONObject("data") ?: return@mapNotNull null
             CategoryQuestion(
                 id = data.optInt("review_id"), payee = data.optString("payee"),
+                transactionType = data.optString("transaction_type", "withdrawal"),
                 amountPaise = data.optLong("amount_paise"), date = data.optString("date"),
                 account = data.optString("account"), suggested = data.optJSONArray("suggested").toStringList(),
                 choices = data.optJSONArray("choices").toStringList().ifEmpty {
@@ -159,7 +171,7 @@ internal class BridgeApi(private val credentials: BridgeCredentials) {
         response.optString("answer", "I couldn't get an answer right now.")
     }
 
-    private fun request(method: String, path: String, body: JSONObject? = null): JSONObject {
+    private fun request(method: String, path: String, body: JSONObject? = null, extraHeaders: Map<String, String> = emptyMap()): JSONObject {
         val token = credentials.readToken().ifBlank { error("Save the bridge API token first") }
         val base = credentials.serverUrl().trim().trimEnd('/')
         require(base.startsWith("https://")) { "The server address must use private HTTPS" }
@@ -169,6 +181,7 @@ internal class BridgeApi(private val credentials: BridgeCredentials) {
             readTimeout = 45_000
             setRequestProperty("Authorization", "Bearer $token")
             setRequestProperty("Accept", "application/json")
+            extraHeaders.forEach { (name, value) -> setRequestProperty(name, value) }
             if (body != null) {
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json")
@@ -189,7 +202,8 @@ internal class BridgeApi(private val credentials: BridgeCredentials) {
     private fun parseTransactions(rows: JSONArray): List<FinanceTransaction> = (0 until rows.length()).mapNotNull { index ->
         val row = rows.optJSONObject(index) ?: return@mapNotNull null
         FinanceTransaction(
-            id = row.optString("id"), date = row.optString("date"), type = row.optString("type"),
+            id = row.optString("id"), date = row.optString("date"), occurredAt = row.optString("occurred_at"),
+            type = row.optString("type"),
             description = row.optString("description"), payee = row.optString("payee").takeUnless { it == "null" }.orEmpty(),
             category = row.optString("category").takeUnless { it == "null" }.orEmpty(),
             source = row.optString("source_account").takeUnless { it == "null" }.orEmpty(),
