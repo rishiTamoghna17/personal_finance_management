@@ -49,10 +49,13 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -75,16 +78,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.glass.hazeGlass
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
+import dev.chrisbanes.haze.glass.GlassStyle
+
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.math.BigDecimal
@@ -109,6 +121,8 @@ private enum class AppTab(val title: String, val glyph: String) {
     Home("Home", "⌂"), Transactions("Activity", "↕"), Goals("Plans", "◎"), Chat("Ask", "✦"), Review("Review", "☷")
 }
 
+private enum class ActivityView { Transactions, Insights }
+
 class MainActivity : ComponentActivity() {
     private var unlocked by mutableStateOf(false)
     private var biometricMessage by mutableStateOf("")
@@ -122,38 +136,49 @@ class MainActivity : ComponentActivity() {
                 val controller = WindowCompat.getInsetsController(window, window.decorView)
                 controller.isAppearanceLightStatusBars = !darkMode
                 controller.isAppearanceLightNavigationBars = !darkMode
+                window.statusBarColor = if (darkMode) Color(0xFF090E1B).toArgb() else Color(0xFFEDF3FF).toArgb()
+                window.navigationBarColor = if (darkMode) Color(0xFF090E1B).toArgb() else Color(0xFFEDF3FF).toArgb()
             }
             MaterialTheme(
                 colorScheme = if (darkMode) darkColorScheme(
-                    primary = Color(0xFF85D5B0),
-                    onPrimary = Color(0xFF073B29),
-                    secondary = Color(0xFFFFB875),
-                    background = Color(0xFF101713),
-                    surface = Color(0xFF1B241F),
-                    onSurface = Color(0xFFE7F0E9),
-                    surfaceVariant = Color(0xFF28332D),
-                    onSurfaceVariant = Color(0xFFB4C1B8),
-                    primaryContainer = Color(0xFF204D39),
-                    onPrimaryContainer = Color(0xFFD4F2DF),
-                    errorContainer = Color(0xFF5B2925),
-                    onErrorContainer = Color(0xFFFFDAD4),
-                    tertiaryContainer = Color(0xFF4C3924),
-                    onTertiaryContainer = Color(0xFFFFDDB5),
+                    primary = Color(0xFFB5C3FF),
+                    onPrimary = Color(0xFF101B3B),
+                    secondary = Color(0xFF72E4D2),
+                    onSecondary = Color(0xFF062B28),
+                    tertiary = Color(0xFFD0A0FF),
+                    background = Color(0xFF090E1B),
+                    surface = Color(0xFF151E32),
+                    onSurface = Color(0xFFF4F6FF),
+                    surfaceVariant = Color(0xFF202C45),
+                    onSurfaceVariant = Color(0xFFB5C0D8),
+                    primaryContainer = Color(0xFF293B70),
+                    onPrimaryContainer = Color(0xFFE2E8FF),
+                    secondaryContainer = Color(0xFF153A3B),
+                    onSecondaryContainer = Color(0xFFB5FFF2),
+                    error = Color(0xFFFF91AB),
+                    errorContainer = Color(0xFF512332),
+                    onErrorContainer = Color(0xFFFFD8E1),
+                    tertiaryContainer = Color(0xFF3A2855),
+                    onTertiaryContainer = Color(0xFFF0DFFF),
                 ) else lightColorScheme(
-                    primary = LedgerGreen,
+                    primary = Color(0xFF456BDA),
                     onPrimary = Color.White,
-                    secondary = AccentOrange,
-                    background = Color(0xFFF7F6F1),
-                    surface = Color.White,
-                    onSurface = Color(0xFF18231E),
-                    surfaceVariant = Color(0xFFF0EDF1),
-                    onSurfaceVariant = Color(0xFF64716A),
-                    primaryContainer = Color(0xFFE8F1EA),
-                    onPrimaryContainer = LedgerGreen,
-                    errorContainer = Color(0xFFFFE8E4),
-                    onErrorContainer = Color(0xFF8B3023),
-                    tertiaryContainer = Color(0xFFFFEAD8),
-                    onTertiaryContainer = LedgerGreenDark,
+                    secondary = Color(0xFF168E88),
+                    tertiary = Color(0xFF9367DF),
+                    background = Color(0xFFEDF3FF),
+                    surface = Color(0xFFF8FAFF),
+                    onSurface = Color(0xFF15233B),
+                    surfaceVariant = Color(0xE8E6EDFF),
+                    onSurfaceVariant = Color(0xFF5F6F8D),
+                    primaryContainer = Color(0xFFDCE7FF),
+                    onPrimaryContainer = Color(0xFF244AA8),
+                    secondaryContainer = Color(0xFFD7F5EF),
+                    onSecondaryContainer = Color(0xFF075B56),
+                    error = Color(0xFFBB345F),
+                    errorContainer = Color(0xFFFFE1EA),
+                    onErrorContainer = Color(0xFF8E2349),
+                    tertiaryContainer = Color(0xFFECE1FF),
+                    onTertiaryContainer = Color(0xFF5C329D),
                 ),
             ) {
                 if (unlocked) FinanceApp(credentials) else UnlockScreen(message = biometricMessage, onUnlock = ::requestBiometricUnlock)
@@ -197,7 +222,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun UnlockScreen(message: String, onUnlock: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("MY FINANCE", color = LedgerGreen, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("MY FINANCE", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(12.dp))
         Text("Unlock to view your finance data", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(18.dp))
@@ -209,6 +234,16 @@ private fun UnlockScreen(message: String, onUnlock: () -> Unit) {
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun FinanceApp(credentials: BridgeCredentials) {
+    val darkMode = isSystemInDarkTheme()
+    val hazeState = rememberHazeState()
+    val dockGlassStyle = remember(darkMode) {
+        GlassStyle.regular.then {
+            shape(RoundedCornerShape(30.dp))
+            tint(if (darkMode) Color(0xFF26375C).copy(alpha = 0.28f) else Color.White.copy(alpha = 0.22f))
+            specularIntensity(0.62f)
+            lightPosition(Alignment.TopStart)
+        }
+    }
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
     val api = remember(credentials) { BridgeApi(credentials) }
@@ -226,8 +261,12 @@ private fun FinanceApp(credentials: BridgeCredentials) {
     }
     var dashboard by remember { mutableStateOf<DashboardData?>(null) }
     var transactionPage by remember { mutableStateOf<TransactionsPage?>(null) }
+    var insightsData by remember { mutableStateOf<InsightsData?>(null) }
+    var activityView by remember { mutableStateOf(ActivityView.Transactions) }
+    var insightsPeriodMonths by remember { mutableStateOf(6) }
     var goalsData by remember { mutableStateOf<GoalsData?>(null) }
     val reviews = remember { mutableStateListOf<ReviewMessage>() }
+    val reviewCardAccounts = remember { mutableStateListOf<AccountBalance>() }
     val feedbackHistory = remember { mutableStateListOf<ReviewMessage>() }
     val categoryQuestions = remember { mutableStateListOf<CategoryQuestion>() }
     val chat = remember { mutableStateListOf<Pair<String, String>>() }
@@ -284,12 +323,20 @@ private fun FinanceApp(credentials: BridgeCredentials) {
     fun loadTransactions(page: Int = 1) = runRequest {
         transactionPage = api.transactions(LocalDate.now().minusDays(90), LocalDate.now(), page, 50)
     }
+    fun loadInsights(months: Int = insightsPeriodMonths) = runRequest {
+        insightsPeriodMonths = months
+        val start = LocalDate.now().withDayOfMonth(1).minusMonths((months - 1).toLong())
+        insightsData = api.insights(start, LocalDate.now())
+    }
     fun loadGoals() = runRequest { goalsData = api.goals() }
     fun loadReviews() = runRequest {
         val fresh = api.reviews()
         val categories = api.categoryQuestions()
+        val cards = runCatching { api.creditCardAccounts() }.getOrDefault(emptyList())
         reviews.clear()
         reviews.addAll(fresh)
+        reviewCardAccounts.clear()
+        reviewCardAccounts.addAll(cards)
         categoryQuestions.clear()
         categoryQuestions.addAll(categories)
     }
@@ -297,7 +344,7 @@ private fun FinanceApp(credentials: BridgeCredentials) {
     fun refreshCurrentTab() {
         when (tab) {
             AppTab.Home -> loadHome()
-            AppTab.Transactions -> loadTransactions()
+            AppTab.Transactions -> if (activityView == ActivityView.Insights) loadInsights() else loadTransactions()
             AppTab.Goals -> loadGoals()
             AppTab.Review -> loadReviews()
             AppTab.Chat -> Unit // Chat history is local to this app session.
@@ -308,7 +355,10 @@ private fun FinanceApp(credentials: BridgeCredentials) {
         tab = next
         when (next) {
             AppTab.Home -> if (dashboard == null && credentials.hasToken()) loadHome()
-            AppTab.Transactions -> if (transactionPage == null && credentials.hasToken()) loadTransactions()
+            AppTab.Transactions -> if (credentials.hasToken()) {
+                if (activityView == ActivityView.Insights && insightsData == null) loadInsights()
+                else if (activityView == ActivityView.Transactions && transactionPage == null) loadTransactions()
+            }
             AppTab.Goals -> if (goalsData == null && credentials.hasToken()) loadGoals()
             AppTab.Review -> if (credentials.hasToken()) loadReviews()
             AppTab.Chat -> Unit
@@ -329,25 +379,52 @@ private fun FinanceApp(credentials: BridgeCredentials) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+            NavigationBar(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                    .hazeGlass(input = HazeInput.Backdrop(hazeState), style = dockGlassStyle)
+                    .clip(RoundedCornerShape(30.dp))
+                    .border(glassBorder(), RoundedCornerShape(30.dp)),
+                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = if (darkMode) 0.96f else 0.90f),
+            ) {
                 AppTab.entries.forEach { destination ->
                     NavigationBarItem(
                         selected = tab == destination,
                         onClick = { select(destination) },
                         icon = { Text(destination.glyph, style = MaterialTheme.typography.titleLarge) },
                         label = { Text(destination.title) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f),
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
                     )
                 }
             }
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
+        Box(Modifier.fillMaxSize()) {
+            Box(
+                Modifier.matchParentSize().background(
+                    Brush.linearGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.background,
+                            MaterialTheme.colorScheme.primary.copy(alpha = if (darkMode) 0.09f else 0.12f),
+                            MaterialTheme.colorScheme.tertiary.copy(alpha = if (darkMode) 0.06f else 0.09f),
+                            MaterialTheme.colorScheme.secondary.copy(alpha = if (darkMode) 0.04f else 0.08f),
+                            MaterialTheme.colorScheme.background,
+                        )
+                    )
+                ).hazeSource(hazeState)
+            )
+            Column(Modifier.fillMaxSize().padding(padding)) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 14.dp, top = 15.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("MY FINANCE  ·  v${BuildConfig.VERSION_NAME}  ·  build ${BuildConfig.VERSION_CODE}", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    Text("MY FINANCE · v${BuildConfig.VERSION_NAME} · b${BuildConfig.VERSION_CODE}", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
                     Text(tab.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 }
                 if (tab == AppTab.Home) {
@@ -471,12 +548,28 @@ private fun FinanceApp(credentials: BridgeCredentials) {
                     dashboard, busy,
                     onTransactions = { select(AppTab.Transactions) },
                 )
-                AppTab.Transactions -> TransactionsScreen(transactionPage, busy, onPage = { loadTransactions(it) })
+                AppTab.Transactions -> ActivityScreen(
+                    view = activityView,
+                    transactionPage = transactionPage,
+                    insightsData = insightsData,
+                    insightsPeriodMonths = insightsPeriodMonths,
+                    busy = busy,
+                    onView = { next ->
+                        activityView = next
+                        if (credentials.hasToken()) {
+                            if (next == ActivityView.Insights && insightsData == null) loadInsights()
+                            if (next == ActivityView.Transactions && transactionPage == null) loadTransactions()
+                        }
+                    },
+                    onPage = { loadTransactions(it) },
+                    onPeriodChange = { months -> loadInsights(months) },
+                )
                 AppTab.Goals -> GoalsScreen(goalsData, busy)
                 AppTab.Chat -> Unit
                 AppTab.Review -> ReviewScreen(
                     reviews = reviews,
                     history = feedbackHistory,
+                    cardAccounts = reviewCardAccounts,
                     categories = categoryQuestions,
                     selectedCategoryId = notificationReviewId,
                     selectedMessageId = notificationReviewId,
@@ -506,6 +599,13 @@ private fun FinanceApp(credentials: BridgeCredentials) {
                         feedbackHistory.addAll(labeled)
                         connectionMessage = "Accepted your corrected details. The message is going through normal duplicate and transfer checks."
                     } },
+                    onResolveCard = { item, account -> runRequest {
+                        val result = api.assignReviewCard(item.id, account.id)
+                        val fresh = api.reviews()
+                        reviews.clear()
+                        reviews.addAll(fresh)
+                        connectionMessage = result.optString("detail", "Card account selected and message reconciled.")
+                    } },
                     onCategory = { question, category, always -> runRequest {
                         api.chooseCategory(question.id, category, always)
                         val updatedReviews = api.reviews()
@@ -525,6 +625,7 @@ private fun FinanceApp(credentials: BridgeCredentials) {
             }
             }
         }
+            }
     }
 }
 
@@ -555,9 +656,9 @@ private fun ConnectionCard(
     val filteredToday = remember(context) { SmsOutbox.filteredToday(context) }
     val queueErrorsToday = remember(context) { SmsOutbox.queueErrorsToday(context) }
     ElevatedCard(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).border(glassBorder(), RoundedCornerShape(20.dp)),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = glassCardColors(),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -621,7 +722,7 @@ private fun HomeScreen(
     ) {
         item {
             Column(Modifier.padding(top = 5.dp, bottom = 2.dp)) {
-                Text("A clear view of your money", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Your money, at a glance", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         if (data == null) {
@@ -630,13 +731,25 @@ private fun HomeScreen(
             item {
                 ElevatedCard(
                     shape = RoundedCornerShape(26.dp),
-                    colors = CardDefaults.elevatedCardColors(containerColor = Color(0xFF104B38)),
-                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.elevatedCardColors(containerColor = Color.Transparent),
+                    modifier = Modifier.fillMaxWidth().shadow(14.dp, RoundedCornerShape(26.dp))
+                        .border(glassBorder(), RoundedCornerShape(26.dp)),
                 ) {
-                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text("NET WORTH", color = Color(0xFFCDE2D3), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                        Text(formatInr(data.netWorthPaise), color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-                        Text("Assets minus liabilities · ledger values", color = Color(0xFFDCEAE0), style = MaterialTheme.typography.bodySmall)
+                    Box(Modifier.fillMaxWidth().background(
+                        Brush.linearGradient(listOf(
+                            Color(0xFF55A8F7).copy(alpha = 0.96f),
+                            Color(0xFF697DEB).copy(alpha = 0.93f),
+                            Color(0xFFB26DE7).copy(alpha = 0.91f),
+                        )),
+                    )) {
+                        Box(Modifier.matchParentSize().background(Brush.radialGradient(
+                            listOf(Color.White.copy(alpha = 0.42f), Color.Transparent),
+                        )))
+                        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text("NET WORTH", color = Color.White.copy(alpha = 0.88f), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                            Text(formatInr(data.netWorthPaise), color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                            Text("Assets minus liabilities · ledger values", color = Color.White.copy(alpha = 0.88f), style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
             }
@@ -647,7 +760,7 @@ private fun HomeScreen(
                 }
             }
             item {
-                ElevatedCard(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+                ElevatedCard(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth().border(glassBorder(), RoundedCornerShape(22.dp)), colors = glassCardColors()) {
                     Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("Spent this month", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text(formatInr(data.monthSpendPaise), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
@@ -673,7 +786,7 @@ private fun HomeScreen(
                 if (otherAccounts.isEmpty()) EmptyCard("No bank accounts yet", "Bank and cash accounts will appear here.")
             }
             items(otherAccounts, key = { it.name }) { account ->
-                ElevatedCard(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+                ElevatedCard(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().border(glassBorder(), RoundedCornerShape(18.dp)), colors = glassCardColors()) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(account.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
@@ -726,7 +839,7 @@ private fun PrivateWalletSection(cards: List<WalletCard>, ledgerCards: List<Acco
 @Composable
 private fun LinkedWalletCardRow(card: WalletCard, account: AccountBalance, onEdit: () -> Unit, onDelete: () -> Unit) {
     var confirmDelete by remember { mutableStateOf(false) }
-    ElevatedCard(shape = RoundedCornerShape(17.dp), modifier = Modifier.fillMaxWidth()) {
+    ElevatedCard(shape = RoundedCornerShape(17.dp), modifier = Modifier.fillMaxWidth().border(glassBorder(), RoundedCornerShape(17.dp)), colors = glassCardColors()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("${card.nickname} · •••• ${card.lastFour.ifBlank { account.lastFour }}", fontWeight = FontWeight.SemiBold)
@@ -866,7 +979,7 @@ private fun parseCardText(text: String): ScannedCardFields {
 private fun CreditCardStack(cards: List<AccountBalance>, savedCards: List<WalletCard>) {
     var activeIndex by remember(cards) { mutableStateOf(0) }
     val ordered = cards.indices.map { cards[(activeIndex + it) % cards.size] }
-    val peek = 42
+    val peek = 22
     val faceHeight = 174
     var horizontalDrag by remember { mutableStateOf(0f) }
     Box(Modifier.fillMaxWidth().height((faceHeight + peek * (cards.size - 1)).dp)) {
@@ -897,7 +1010,7 @@ private fun CreditCardStack(cards: List<AccountBalance>, savedCards: List<Wallet
                         )
                     } else Modifier)
             ) {
-                Box(Modifier.fillMaxSize()) {
+                if (stackIndex == 0) Box(Modifier.fillMaxSize()) {
                     Box(
                         Modifier.size(170.dp).align(Alignment.TopEnd).offset(x = 50.dp, y = (-55).dp)
                             .background(Color.White.copy(alpha = 0.09f), CircleShape)
@@ -955,6 +1068,48 @@ private fun cardBrush(name: String): Brush {
 }
 
 @Composable
+private fun ActivityScreen(
+    view: ActivityView,
+    transactionPage: TransactionsPage?,
+    insightsData: InsightsData?,
+    insightsPeriodMonths: Int,
+    busy: Boolean,
+    onView: (ActivityView) -> Unit,
+    onPage: (Int) -> Unit,
+    onPeriodChange: (Int) -> Unit,
+) {
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            FilterChip(
+                selected = view == ActivityView.Transactions,
+                onClick = { if (view != ActivityView.Transactions) onView(ActivityView.Transactions) },
+                label = { Text("Transactions") },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                ),
+            )
+            FilterChip(
+                selected = view == ActivityView.Insights,
+                onClick = { if (view != ActivityView.Insights) onView(ActivityView.Insights) },
+                label = { Text("Insights") },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                ),
+            )
+        }
+        when (view) {
+            ActivityView.Transactions -> TransactionsScreen(transactionPage, busy, onPage)
+            ActivityView.Insights -> InsightsScreen(insightsData, busy, insightsPeriodMonths, onPeriodChange)
+        }
+    }
+}
+
+@Composable
 private fun TransactionsScreen(page: TransactionsPage?, busy: Boolean, onPage: (Int) -> Unit) {
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
@@ -994,7 +1149,7 @@ private fun GoalsScreen(data: GoalsData?, busy: Boolean) {
             items(data.goals, key = { it.name }) { goal -> GoalCard(goal) }
             item { SectionHeading("Investments", data.holdingsDate?.let { "CAS values · $it" } ?: "No CAS imported") }
             item {
-                ElevatedCard(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+                ElevatedCard(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().border(glassBorder(), RoundedCornerShape(20.dp)), colors = glassCardColors()) {
                     Column(Modifier.padding(17.dp)) {
                         Text(formatInr(data.holdingsTotalPaise), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                         Text("Value from the latest statement", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1044,6 +1199,7 @@ private fun ChatScreen(
 private fun ReviewScreen(
     reviews: List<ReviewMessage>,
     history: List<ReviewMessage>,
+    cardAccounts: List<AccountBalance>,
     categories: List<CategoryQuestion>,
     selectedCategoryId: Int?,
     selectedMessageId: Int?,
@@ -1051,6 +1207,7 @@ private fun ReviewScreen(
     onLoadHistory: () -> Unit,
     onLabel: (ReviewMessage, FeedbackType) -> Unit,
     onAccept: (ReviewMessage, StructuredCorrection) -> Unit,
+    onResolveCard: (ReviewMessage, AccountBalance) -> Unit,
     onCategory: (CategoryQuestion, String, Boolean) -> Unit,
 ) {
     var showHistory by remember { mutableStateOf(false) }
@@ -1080,9 +1237,10 @@ private fun ReviewScreen(
             if (busy) item { LoadingCard() }
         } else {
             items(visibleReviews, key = { "message-${it.id}" }) { item ->
-                ReviewCard(item, busy, highlighted = item.id == selectedMessageId,
+                ReviewCard(item, busy, cardAccounts, highlighted = item.id == selectedMessageId,
                     onLabel = { label -> onLabel(item, label) },
-                    onAccept = { correction -> onAccept(item, correction) })
+                    onAccept = { correction -> onAccept(item, correction) },
+                    onResolveCard = { account -> onResolveCard(item, account) })
             }
         }
         item { Spacer(Modifier.height(8.dp)) }
@@ -1095,8 +1253,8 @@ private fun CategoryQuestionCard(question: CategoryQuestion, busy: Boolean, high
     var selected by remember(question.id) { mutableStateOf(question.suggested.firstOrNull().orEmpty()) }
     var always by remember(question.id) { mutableStateOf(false) }
     ElevatedCard(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().then(
-        if (highlighted) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(20.dp)) else Modifier
-    )) {
+        if (highlighted) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(20.dp)) else Modifier.border(glassBorder(), RoundedCornerShape(20.dp))
+    ), colors = glassCardColors()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(question.payee.ifBlank { if (question.transactionType == "deposit") "Uncategorized deposit" else "Uncategorized payment" }, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Text("${formatInr(question.amountPaise)} · ${question.date} · ${question.account}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1130,7 +1288,7 @@ private fun CategoryQuestionCard(question: CategoryQuestion, busy: Boolean, high
 
 @Composable
 private fun SummaryCard(label: String, amountPaise: Long, modifier: Modifier = Modifier) {
-    ElevatedCard(shape = RoundedCornerShape(20.dp), modifier = modifier) {
+    ElevatedCard(shape = RoundedCornerShape(20.dp), modifier = modifier.border(glassBorder(), RoundedCornerShape(20.dp)), colors = glassCardColors()) {
         Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(formatInr(amountPaise), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
@@ -1140,8 +1298,15 @@ private fun SummaryCard(label: String, amountPaise: Long, modifier: Modifier = M
 
 @Composable
 private fun TransactionCard(item: FinanceTransaction, expanded: Boolean = false) {
-    ElevatedCard(shape = RoundedCornerShape(19.dp), modifier = Modifier.fillMaxWidth(), colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    ElevatedCard(shape = RoundedCornerShape(19.dp), modifier = Modifier.fillMaxWidth().border(glassBorder(), RoundedCornerShape(19.dp)), colors = glassCardColors()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+            val isDeposit = item.type == "deposit"
+            val badgeContainer = if (isDeposit) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.tertiaryContainer
+            val badgeInk = if (isDeposit) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onTertiaryContainer
+            Box(Modifier.size(36.dp).clip(CircleShape).background(badgeContainer), contentAlignment = Alignment.Center) {
+                Text(if (isDeposit) "↙" else "↗", color = badgeInk, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.size(10.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(item.payee.ifBlank { item.description.ifBlank { "Ledger transaction" } }, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 val time = formatTransactionTime(item.occurredAt)
@@ -1152,7 +1317,8 @@ private fun TransactionCard(item: FinanceTransaction, expanded: Boolean = false)
                     Text("${item.type.replace('_', ' ')} · ${item.source} → ${item.destination}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            Text(formatInr(item.amountPaise), color = if (item.type == "deposit") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+            val amountPrefix = when (item.type) { "deposit" -> "+"; "withdrawal" -> "−"; else -> "" }
+            Text("$amountPrefix${formatInr(item.amountPaise)}", color = if (isDeposit) MaterialTheme.colorScheme.secondary else if (item.type == "withdrawal") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -1169,7 +1335,7 @@ private fun formatTransactionTime(value: String): String? {
 
 @Composable
 private fun GoalCard(goal: GoalProgress) {
-    ElevatedCard(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+    ElevatedCard(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().border(glassBorder(), RoundedCornerShape(20.dp)), colors = glassCardColors()) {
         Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(goal.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
@@ -1184,7 +1350,7 @@ private fun GoalCard(goal: GoalProgress) {
 
 @Composable
 private fun UpcomingCard(item: UpcomingItem) {
-    ElevatedCard(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+    ElevatedCard(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().border(glassBorder(), RoundedCornerShape(18.dp)), colors = glassCardColors()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(item.name.ifBlank { item.type.replace('_', ' ').replaceFirstChar { it.uppercase() } }, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
@@ -1216,9 +1382,11 @@ private fun AlertCard(alert: FinanceAlert, onReconnect: (String) -> Unit) {
 private fun ReviewCard(
     item: ReviewMessage,
     busy: Boolean,
+    cardAccounts: List<AccountBalance>,
     highlighted: Boolean = false,
     onLabel: (FeedbackType) -> Unit,
     onAccept: (StructuredCorrection) -> Unit,
+    onResolveCard: (AccountBalance) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
     var showOriginalMessage by remember(item.id) { mutableStateOf(false) }
@@ -1247,9 +1415,11 @@ private fun ReviewCard(
         mutableStateOf(suggestion?.reference.orEmpty())
     }
     var directionMenuOpen by remember { mutableStateOf(false) }
+    var cardMenuOpen by remember(item.id) { mutableStateOf(false) }
+    var selectedCard by remember(item.id) { mutableStateOf<AccountBalance?>(null) }
     ElevatedCard(shape = RoundedCornerShape(21.dp), modifier = Modifier.fillMaxWidth().then(
-        if (highlighted) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(21.dp)) else Modifier
-    )) {
+        if (highlighted) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(21.dp)) else Modifier.border(glassBorder(), RoundedCornerShape(21.dp))
+    ), colors = glassCardColors()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(item.sender.ifBlank { "Bank message" }, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
@@ -1344,6 +1514,28 @@ private fun ReviewCard(
                     Text("No checked transaction details to accept: ${suggestion.reason.ifBlank { suggestion.status }}",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+            } else if (item.reason == "unknown_account" && item.canAssignCard) {
+                Text("This card-payment message doesn’t identify the card. Select the card that received the payment. The app will match duplicate notices and look for the payment from your bank or wallet.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                androidx.compose.foundation.layout.Box {
+                    OutlinedButton(enabled = !busy, onClick = { cardMenuOpen = true }) {
+                        Text(selectedCard?.let { "${it.name} ··${it.lastFour}" } ?: "Choose the receiving card")
+                    }
+                    DropdownMenu(expanded = cardMenuOpen, onDismissRequest = { cardMenuOpen = false }) {
+                        cardAccounts.forEach { account ->
+                            DropdownMenuItem(
+                                text = { Text("${account.name} ··${account.lastFour}") },
+                                onClick = { selectedCard = account; cardMenuOpen = false },
+                            )
+                        }
+                    }
+                }
+                Button(enabled = !busy && selectedCard != null, onClick = { selectedCard?.let(onResolveCard) }) {
+                    Text("Assign card and reconcile")
+                }
+            } else if (item.reason == "unknown_account") {
+                Text(item.detail.ifBlank { "The account for this message could not be identified. It needs a different review action." },
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 Text("This item needs a different review action.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -1378,13 +1570,25 @@ private fun SectionHeading(title: String, subtitle: String) {
 
 @Composable
 private fun EmptyCard(title: String, message: String) {
-    ElevatedCard(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+    ElevatedCard(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().border(glassBorder(), RoundedCornerShape(20.dp)), colors = glassCardColors()) {
         Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
+
+@Composable
+private fun glassBorder(): androidx.compose.foundation.BorderStroke = androidx.compose.foundation.BorderStroke(
+    1.dp,
+    Color.White.copy(alpha = if (isSystemInDarkTheme()) 0.14f else 0.74f),
+)
+
+@Composable
+private fun glassCardColors() = CardDefaults.elevatedCardColors(
+    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = if (isSystemInDarkTheme()) 0.96f else 0.94f),
+    contentColor = MaterialTheme.colorScheme.onSurface,
+)
 
 @Composable
 private fun LoadingCard() {
@@ -1394,7 +1598,7 @@ private fun LoadingCard() {
     }
 }
 
-private fun formatInr(paise: Long): String {
+internal fun formatInr(paise: Long): String {
     val formatter = java.text.NumberFormat.getCurrencyInstance(Locale("en", "IN")).apply {
         currency = Currency.getInstance("INR")
         minimumFractionDigits = 2

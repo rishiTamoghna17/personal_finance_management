@@ -6,7 +6,9 @@ The current target is the Oracle Cloud VM `finance-server` in Hyderabad: Ubuntu 
 
 For a replacement VM, keep the same ARM shape and boot volume within the remaining Always Free allowance. Leave router forwarding off and open only the SSH rule needed for setup. Do not accept a paid upgrade or add resources outside the free allowance. Oracle's budget notifications warn about spend; they do not block it.
 
-## Current deployment state (last verified 2026-11-20)
+## Current deployment state (last verified 2026-11-30)
+
+- **Unknown-account card-payment review (2026-11-30):** copied only `bridge/ingest/accounts.py`, `bridge/ingest/views.py`, and `bridge/ingest/reconcile.py` into the existing server checkout, preserving its unrelated dirty files. Rebuilt the bridge image and restarted bridge/worker/beat; `manage.py check` passes. The owner-selected card resolution is available through the existing review resolve action. Fixed a PostgreSQL row-lock error found during phone use and redeployed. Android v0.1.28/build 29 was installed over USB without clearing app data. The owner resolved two card-message reviews; both server requests returned HTTP 200. The phone now shows “Nothing needs review.” Transfer posting still depends on finding the matching funding-side transaction; no source account was inferred.
 
 - **Message review notifications (2026-11-21):** deployed `bridge/advisor/push.py` to `~/finance`, rebuilt the bridge image, and restarted bridge/worker/beat. `python manage.py check` passed. Each open unparsed/unknown-sender message review now has a deduplicated generic private push with an opaque review ID; FCM accepted the initial batch for 8 pending message reviews. Android v0.1.18/build 19 is installed; tap-through confirmation is pending.
 

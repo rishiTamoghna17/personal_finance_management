@@ -73,6 +73,29 @@ internal class BridgeApi(private val credentials: BridgeCredentials) {
         )
     }
 
+    suspend fun insights(start: LocalDate, end: LocalDate): InsightsData = withContext(Dispatchers.IO) {
+        val all = mutableListOf<FinanceTransaction>()
+        var page = 1
+        var totalPages: Int
+        do {
+            val result = transactions(start, end, page, 50)
+            all += result.items
+            totalPages = result.totalPages.coerceAtLeast(page)
+            page++
+        } while (page <= totalPages)
+
+        val worth = request("GET", "/api/v1/networth")
+        val history = worth.optJSONArray("history") ?: JSONArray()
+        InsightsData(
+            transactions = all,
+            netWorthHistory = (0 until history.length()).mapNotNull { index ->
+                val row = history.optJSONObject(index) ?: return@mapNotNull null
+                val date = row.optString("date").takeUnless { it.isBlank() || it == "null" } ?: return@mapNotNull null
+                NetWorthSnapshot(date, row.optLong("net_worth_paise"))
+            }.sortedBy { it.date },
+        )
+    }
+
     suspend fun goals(): GoalsData = withContext(Dispatchers.IO) {
         val goalRows = request("GET", "/api/v1/goals").optJSONArray("goals") ?: JSONArray()
         val upcomingRows = request("GET", "/api/v1/upcoming?days=30").optJSONArray("items") ?: JSONArray()
@@ -100,6 +123,8 @@ internal class BridgeApi(private val credentials: BridgeCredentials) {
                 text = message.optString("text"),
                 sentAt = message.optString("sent_at"),
                 status = item.optString("status"),
+                detail = item.optString("detail"),
+                canAssignCard = item.optBoolean("can_assign_card"),
                 feedback = item.optString("feedback").takeUnless { it == "null" || it.isBlank() },
                 suggestion = checked?.let { value ->
                     TransactionSuggestion(
@@ -115,6 +140,15 @@ internal class BridgeApi(private val credentials: BridgeCredentials) {
                 },
             )
         }
+    }
+
+    suspend fun creditCardAccounts(): List<AccountBalance> = withContext(Dispatchers.IO) {
+        val rows = request("GET", "/api/v1/networth").optJSONArray("accounts") ?: JSONArray()
+        parseAccounts(rows).filter { it.kind == "credit_card" && it.id.isNotBlank() }
+    }
+
+    suspend fun assignReviewCard(id: Int, accountId: String) = withContext(Dispatchers.IO) {
+        request("POST", "/api/v1/review/$id/resolve", JSONObject().put("account_id", accountId))
     }
 
     suspend fun categoryQuestions(): List<CategoryQuestion> = withContext(Dispatchers.IO) {

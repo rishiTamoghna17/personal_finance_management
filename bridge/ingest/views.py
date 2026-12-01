@@ -12,7 +12,7 @@ from rest_framework import serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from . import otp, reconcile, services
+from . import accounts, otp, parser, reconcile, services
 from .models import DropTally, LedgerEntry, MessageFeedback, ParsedTransaction, RawMessage, ReviewItem
 from .parser import IST, header_of, header_of_email
 from .tasks import post_entry, process_raw
@@ -127,12 +127,22 @@ def _candidate_details(ids):
     return out
 
 
+def _is_card_payment_account_review(item):
+    if item.reason != ReviewItem.Reason.UNKNOWN_ACCOUNT or item.raw is None:
+        return False
+    result = parser.parse(item.raw.header, item.raw.body, item.raw.sent_at, item.raw.source)
+    parsed = result.parsed
+    return bool(result.status == "parsed" and parsed and parsed.kind == ParsedTransaction.Kind.CARD_PAYMENT
+                and parsed.direction == ParsedTransaction.Direction.CREDIT)
+
+
 def _review_json(item):
     raw = item.raw
     return {
         "id": item.pk,
         "reason": item.reason,
         "detail": item.detail,
+        "can_assign_card": _is_card_payment_account_review(item),
         "status": item.status,
         "created_at": item.created_at.isoformat(),
         "candidates": item.candidates,
@@ -269,6 +279,8 @@ class ReviewActionView(APIView):
     def _resolve(self, request, item):
         """Body for ambiguous_match: {"entry_id": N} to merge, or {"entry_id": null} for a new payment.
         Body for unpaired_transfer or post_failed: {"post": true} to post the entry as it is."""
+        if item.reason == ReviewItem.Reason.UNKNOWN_ACCOUNT and item.raw is not None:
+            return self._assign_card_account(request, item)
         if item.reason == ReviewItem.Reason.AMBIGUOUS_MATCH:
             return self._resolve_ambiguous(request, item)
         if item.reason in (ReviewItem.Reason.UNPAIRED_TRANSFER, ReviewItem.Reason.POST_FAILED) and request.data.get("post") is True:
@@ -278,6 +290,42 @@ class ReviewActionView(APIView):
             transaction.on_commit(lambda: post_entry.delay(entry.pk))
             return Response(_review_json(item))
         return Response({"detail": "nothing to resolve this way; use ignore or reparse"}, status=400)
+
+    def _assign_card_account(self, request, item):
+        account_id = request.data.get("account_id")
+        if not isinstance(account_id, (str, int)):
+            return Response({"detail": "Choose a credit-card account"}, status=400)
+        card, why = accounts.resolve_card_account(account_id)
+        if card is None:
+            return Response({"detail": why}, status=409)
+        with transaction.atomic():
+            reconcile._lock()
+            # Lock only the review row: `raw` is nullable, so PostgreSQL cannot apply
+            # FOR UPDATE to the nullable side of the outer join from select_related.
+            item = ReviewItem.objects.select_for_update().get(pk=item.pk)
+            if item.status != ReviewItem.Status.OPEN or item.reason != ReviewItem.Reason.UNKNOWN_ACCOUNT:
+                return Response({"detail": "This review item has already changed"}, status=409)
+            raw = item.raw
+            result = parser.parse(raw.header, raw.body, raw.sent_at, raw.source)
+            parsed = result.parsed
+            if not (result.status == "parsed" and parsed and parsed.kind == ParsedTransaction.Kind.CARD_PAYMENT
+                    and parsed.direction == ParsedTransaction.Direction.CREDIT):
+                return Response({"detail": "This message is not a recognized incoming card payment"}, status=409)
+            if ParsedTransaction.objects.filter(raw=raw).exists():
+                return Response({"detail": "This message was already processed"}, status=409)
+            pt = ParsedTransaction.objects.create(
+                raw=raw, pattern_ref=parsed.pattern_ref, amount_paise=parsed.amount_paise,
+                direction=parsed.direction, kind=parsed.kind, channel=parsed.channel,
+                account_last4="", firefly_account_id=card.id, counterparty=parsed.counterparty,
+                vpa=parsed.vpa, reference=parsed.reference, occurred_at=parsed.occurred_at,
+                target_last4=parsed.target_last4,
+            )
+            reconcile._reconcile(pt)
+            self._close(item, ReviewItem.Status.RESOLVED, f"owner selected card account {card.id}")
+        return Response({"item": _review_json(item), "detail": (
+            "Card selected and message reconciled. Matching duplicate notices can attach to the same payment. "
+            "If the funding-account payment is not found, the card payment stays pending for review."
+        )})
 
 
 class ReviewFeedbackView(APIView):

@@ -45,6 +45,8 @@ MobiKwik is an owner-entered reference source only: no MobiKwik credentials, acc
 - Integer paise in the bridge, decimal strings to Firefly, never floats.
 - Reconciliation: match by UPI, IMPS or NEFT reference first, then account + amount + time window, then a fallback fingerprint. Ambiguous matches go to manual review.
 - Transfers between own accounts and card bill payments are not expenses.
+- A parsed card-payment message whose card account is missing or unresolved gets an owner-facing account-selection action. Offer only eligible Firefly card accounts, validate the selected account server-side, and pass the original parsed message through normal reconciliation. Never infer the source bank/wallet; if the funding-side transaction is unavailable, keep the entry pending/unpaired for review rather than post a deposit or invent a transfer.
+- Distinct bank notices for one card payment may attach to one ledger entry only when existing reconciliation evidence agrees (same selected account, amount, direction and time window, with no conflicting references). Preserve both source messages. Different references remain distinct; ambiguous cases stay in review. If a source-account side arrives after the settle window, pair it with an awaiting-partner card payment and resume normal posting; do not leave a stale unpaired item open. Reprocessing the same message must remain idempotent.
 - Every transaction links to its raw source message. Keep an ingestion audit trail.
 - Balances are marked confirmed, calculated or stale.
 - Net worth = assets minus liabilities. No invented valuations.

@@ -50,6 +50,8 @@ internal data class ReviewMessage(
     val text: String,
     val sentAt: String,
     val status: String = "open",
+    val detail: String = "",
+    val canAssignCard: Boolean = false,
     val feedback: String? = null,
     val suggestion: TransactionSuggestion? = null,
 )
@@ -91,6 +93,16 @@ internal data class TransactionsPage(
     val page: Int,
     val totalPages: Int,
     val totalItems: Int,
+)
+
+internal data class NetWorthSnapshot(
+    val date: String,
+    val netWorthPaise: Long,
+)
+
+internal data class InsightsData(
+    val transactions: List<FinanceTransaction>,
+    val netWorthHistory: List<NetWorthSnapshot>,
 )
 
 internal data class DashboardData(

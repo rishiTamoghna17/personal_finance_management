@@ -61,3 +61,20 @@ def resolve(last4):
     if len(matches) > 1:
         return None, f"{len(matches)} Firefly accounts end in {last4}"
     return OwnAccount(**matches[0]), ""
+
+
+def resolve_card_account(account_id):
+    """Resolve an explicitly selected, active Firefly credit-card account by its ID."""
+    account_id = str(account_id or "")
+    if not account_id:
+        return None, "Choose a card account"
+    client = FireflyClient.from_settings()
+    for account_type in ("asset", "liabilities"):
+        for item in client.list_accounts(account_type):
+            attrs = item.get("attributes", {})
+            if str(item.get("id")) != account_id:
+                continue
+            if attrs.get("active") is False or attrs.get("account_role") != "ccAsset":
+                return None, "Selected account is not an active credit card"
+            return OwnAccount(id=account_id, name=attrs.get("name", ""), is_card=True), ""
+    return None, "Selected card account was not found in Firefly"

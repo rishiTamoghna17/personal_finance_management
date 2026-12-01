@@ -203,6 +203,14 @@ def _reconcile(pt):
     if partner:
         entry = partner.entry
         debit, credit = (pt, partner) if pt.direction == PT.Direction.DEBIT else (partner, pt)
+        if entry.awaiting_partner and entry.status in (LedgerEntry.Status.PENDING, LedgerEntry.Status.REVIEW):
+            _make_transfer(entry, debit.firefly_account_id, credit.firefly_account_id)
+            entry.status = LedgerEntry.Status.PENDING
+            entry.save(update_fields=["status", "updated_at"])
+            ReviewItem.objects.filter(
+                entry=entry, reason=ReviewItem.Reason.UNPAIRED_TRANSFER, status=ReviewItem.Status.OPEN
+            ).update(status=ReviewItem.Status.RESOLVED, resolution="matched funding-side payment", resolved_at=timezone.now())
+            return _attach(pt, entry)
         if entry.status == LedgerEntry.Status.PENDING:
             _make_transfer(entry, debit.firefly_account_id, credit.firefly_account_id)
             return _attach(pt, entry)

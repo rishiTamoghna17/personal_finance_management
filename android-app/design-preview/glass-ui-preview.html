@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>My Finance · glass UI concept</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #e9edf4;
+      --ink: #202735;
+      --muted: #6e7889;
+      --line: rgba(255,255,255,.78);
+      --glass: rgba(255,255,255,.62);
+      --glass-strong: rgba(255,255,255,.78);
+      --accent: #536f9e;
+      --accent-2: #8e75b7;
+      --income: #3c8991;
+      --rose: #b36b88;
+      --shadow: 0 18px 48px rgba(54,67,92,.15), 0 2px 7px rgba(43,53,72,.08);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; padding: 24px;
+      color: var(--ink); font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: radial-gradient(ellipse at 15% 7%, #d9e5f4 0, transparent 34%),
+                  radial-gradient(ellipse at 85% 84%, #e6dff2 0, transparent 38%), #e9edf4;
+    }
+    body.dark {
+      color-scheme: dark;
+      --bg: #11151e; --ink: #ecf0f7; --muted: #a5afbf;
+      --line: rgba(255,255,255,.16); --glass: rgba(31,39,53,.68); --glass-strong: rgba(32,40,55,.84);
+      --accent: #a9bfdf; --accent-2: #d0b8e9; --income: #8ccdd2; --rose: #e2a5be;
+      --shadow: 0 22px 55px rgba(0,0,0,.38), 0 2px 8px rgba(0,0,0,.2);
+      background: radial-gradient(ellipse at 14% 8%, #27354a 0, transparent 36%),
+                  radial-gradient(ellipse at 85% 82%, #382c48 0, transparent 38%), #11151e;
+    }
+    .stage { max-width: 1180px; margin: auto; }
+    .stage-head { display:flex; align-items:center; justify-content:space-between; margin: 0 0 18px; gap: 16px; }
+    .stage-head h1 { font-size: clamp(20px,3vw,28px); letter-spacing:-.04em; margin:0 0 4px; }
+    .stage-head p { color:var(--muted); margin:0; font-size:13px; }
+    .mode { border:1px solid var(--line); background:var(--glass); color:var(--ink); border-radius:999px; padding:10px 15px; font-weight:650; cursor:pointer; box-shadow:var(--shadow); }
+    .phones { display:grid; grid-template-columns:repeat(2,minmax(300px,393px)); justify-content:center; gap:28px; align-items:start; }
+    .phone-wrap { text-align:center; }
+    .phone-label { font-size:12px; color:var(--muted); letter-spacing:.12em; text-transform:uppercase; font-weight:750; margin-bottom:9px; }
+    .phone { height:min(820px, calc(100vh - 108px)); min-height:680px; aspect-ratio:393/852; max-width:393px; width:100%; margin:auto; border-radius:38px; position:relative; overflow:hidden; background:var(--bg); box-shadow:0 32px 75px rgba(17,24,39,.30), inset 0 0 0 8px #20242d, inset 0 0 0 10px rgba(255,255,255,.38); }
+    .screen { height:100%; padding:12px 15px 84px; overflow:auto; scrollbar-width:none; }
+    .screen::-webkit-scrollbar { display:none; }
+    .status { height:24px; display:flex; justify-content:space-between; align-items:center; padding:0 9px; font-size:11px; font-weight:750; }
+    .sys { color:var(--ink); opacity:.82; letter-spacing:.08em; }
+    .appbar { display:flex; justify-content:space-between; align-items:end; padding:9px 6px 16px; }
+    .brand { color:var(--accent); font-size:10px; letter-spacing:.13em; font-weight:850; }
+    .appbar h2 { font-size:28px; letter-spacing:-.055em; margin:3px 0 0; line-height:1.03; }
+    .actions { display:flex; gap:5px; }
+    .icon-btn { border:1px solid var(--line); color:var(--accent); background:var(--glass); width:35px;height:35px;border-radius:13px;display:grid;place-items:center;font-size:15px;box-shadow:0 5px 15px rgba(25,36,58,.07); }
+    .glass { background:var(--glass); border:1px solid var(--line); box-shadow:var(--shadow); backdrop-filter:blur(24px) saturate(145%); -webkit-backdrop-filter:blur(24px) saturate(145%); }
+    .hero { position:relative; overflow:hidden; border-radius:25px; padding:18px; margin-bottom:13px; color:#f7f9ff; background:linear-gradient(130deg,rgba(53,73,109,.97),rgba(92,112,155,.93) 54%,rgba(136,117,171,.93)); box-shadow:0 18px 38px rgba(60,75,111,.26); }
+    .hero:before,.hero:after { content:"";position:absolute;border-radius:50%;border:1px solid rgba(255,255,255,.2);pointer-events:none; }
+    .hero:before { width:205px;height:205px;right:-82px;top:-105px;background:radial-gradient(circle at 35% 65%,rgba(255,255,255,.22),transparent 64%); }
+    .hero:after { width:155px;height:155px;right:14px;bottom:-120px;background:rgba(190,208,240,.09); }
+    .hero-top { display:flex;align-items:center;justify-content:space-between;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:rgba(255,255,255,.76);font-weight:750;position:relative; }
+    .hero-value { font-size:31px;letter-spacing:-.05em;font-weight:800;margin:7px 0 2px;position:relative; }
+    .hero-foot { display:flex;justify-content:space-between;align-items:end;margin-top:14px;position:relative; }
+    .hero-foot span { display:block;font-size:10px;color:rgba(255,255,255,.7); }
+    .hero-foot strong { font-size:12px;display:block;margin-top:3px; }
+    .trend { padding:6px 8px;border-radius:10px;background:rgba(255,255,255,.16);font-size:10px;font-weight:750; }
+    .metrics { display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px; }
+    .metric { border-radius:17px;padding:12px 11px;min-width:0; }
+    .metric small { display:block;color:var(--muted);font-size:9px;font-weight:700;letter-spacing:.07em;text-transform:uppercase; }
+    .metric strong { display:block;font-size:14px;margin-top:5px;letter-spacing:-.03em;white-space:nowrap; }
+    .metric .dot { display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--income);margin:0 5px 1px 0; }
+    .section { display:flex;align-items:baseline;justify-content:space-between;margin:16px 3px 9px; }
+    .section strong { font-size:14px;letter-spacing:-.025em; }
+    .section span { font-size:10px;color:var(--muted); }
+    .wallet { height:136px;position:relative;margin:0 0 10px; }
+    .bank-card { position:absolute;inset:0 3px 0 3px;border-radius:21px;padding:15px 16px;color:white;overflow:hidden;box-shadow:0 14px 28px rgba(32,42,63,.2); }
+    .bank-card.back { transform:translateY(-9px) scale(.96);opacity:.62;background:linear-gradient(115deg,#68758e,#424a60); }
+    .bank-card.front { top:14px;inset-inline:0;background:linear-gradient(135deg,#253954,#45658b 60%,#798bb2); }
+    .bank-card.front:after { content:"";position:absolute;width:160px;height:160px;border-radius:50%;border:1px solid rgba(255,255,255,.22);right:-48px;top:15px;box-shadow:0 0 0 17px rgba(255,255,255,.045),0 0 0 34px rgba(255,255,255,.035); }
+    .card-top { display:flex;justify-content:space-between;align-items:center;font-size:10px;color:rgba(255,255,255,.78);position:relative;z-index:1; }
+    .card-bank { font-size:13px;font-weight:800;color:white;letter-spacing:.02em; }
+    .card-amount { font-size:21px;font-weight:800;letter-spacing:-.04em;margin-top:19px;position:relative;z-index:1; }
+    .card-bottom { display:flex;justify-content:space-between;font-size:10px;color:rgba(255,255,255,.76);margin-top:3px;position:relative;z-index:1; }
+    .dots { display:flex;gap:4px;justify-content:center;margin:0 0 13px; }
+    .dots i { width:5px;height:5px;border-radius:50%;background:var(--accent);opacity:.8; }
+    .dots i:not(:first-child) { opacity:.25; }
+    .activity-card { padding:14px;border-radius:20px;margin-bottom:10px; }
+    .activity-head { display:flex;justify-content:space-between;align-items:center;margin-bottom:12px; }
+    .activity-head strong {font-size:12px;}
+    .activity-head span {font-size:10px;color:var(--muted);}
+    .bars { display:flex;align-items:end;justify-content:space-around;height:74px;padding:0 4px 1px;gap:8px;border-bottom:1px solid rgba(120,135,160,.2); }
+    .bar-group {height:100%;display:flex;align-items:center;justify-content:end;flex-direction:column;gap:4px;flex:1;}
+    .bar-pair {height:58px;display:flex;align-items:end;gap:3px;}
+    .bar {width:8px;border-radius:5px 5px 2px 2px;background:linear-gradient(180deg,#94abc9,#536f9e);}
+    .bar.in {background:linear-gradient(180deg,#9ed8dc,#438f98);}
+    .bar-group small {font-size:8px;color:var(--muted);}
+    .tabs { display:flex;padding:3px;border-radius:14px;margin-bottom:12px; }
+    .tabs span { flex:1;text-align:center;padding:8px 4px;font-size:10px;color:var(--muted);border-radius:11px;font-weight:700; }
+    .tabs .active { background:var(--glass-strong);color:var(--accent);box-shadow:0 3px 10px rgba(38,50,72,.09); }
+    .period { display:flex;gap:6px;margin-bottom:12px; }
+    .period span { border-radius:999px;padding:6px 10px;font-size:9px;color:var(--muted);font-weight:700; }
+    .period .on { background:var(--accent);color:white; }
+    .kpis { display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:11px; }
+    .kpi {border-radius:17px;padding:12px 13px;}
+    .kpi small {font-size:9px;color:var(--muted);font-weight:700;letter-spacing:.08em;text-transform:uppercase;}
+    .kpi strong {display:block;margin-top:4px;font-size:17px;letter-spacing:-.04em;}
+    .kpi em {font-style:normal;font-size:9px;color:var(--income);font-weight:700;}
+    .chart {border-radius:20px;padding:14px;margin-bottom:10px;}
+    .chart-title {display:flex;justify-content:space-between;align-items:center;margin-bottom:13px;}
+    .chart-title strong {font-size:12px;}
+    .legend {display:flex;gap:9px;font-size:8px;color:var(--muted);}
+    .legend b {display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:3px;background:var(--income);}
+    .legend b.out {background:var(--accent-2);}
+    .flow-bars {height:100px;display:flex;align-items:end;justify-content:space-around;gap:12px;padding:0 8px;border-bottom:1px solid rgba(120,135,160,.19);}
+    .flow-col {height:100%;display:flex;align-items:end;gap:4px;}
+    .flow-col i {display:block;width:13px;border-radius:5px 5px 1px 1px;background:linear-gradient(180deg,#8ecbd0,#478b94);}
+    .flow-col i.out {background:linear-gradient(180deg,#c5b1df,#8872b5);}
+    .months {display:flex;justify-content:space-around;padding:6px 4px 0;color:var(--muted);font-size:8px;}
+    .split {display:grid;grid-template-columns:96px 1fr;gap:13px;align-items:center;}
+    .donut {width:88px;height:88px;border-radius:50%;background:conic-gradient(#728eb7 0 34%,#b693cc 34% 58%,#5ba6ad 58% 77%,#df9fb3 77% 90%,#d5dce8 90% 100%);display:grid;place-items:center;position:relative;}
+    .donut:before {content:"";position:absolute;inset:16px;border-radius:50%;background:var(--glass-strong);}
+    .donut span {z-index:1;font-size:10px;font-weight:800;text-align:center;}
+    .legend-list {display:grid;gap:7px;}
+    .legend-row {display:flex;align-items:center;gap:6px;font-size:9px;color:var(--muted);}
+    .swatch {width:7px;height:7px;border-radius:3px;background:#728eb7;flex:none;}
+    .swatch.s2{background:#b693cc}.swatch.s3{background:#5ba6ad}.swatch.s4{background:#df9fb3}
+    .account-row {display:grid;grid-template-columns:76px 1fr 49px;gap:7px;align-items:center;margin:10px 0;font-size:9px;}
+    .account-row span:first-child {color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    .track {height:6px;border-radius:99px;background:rgba(128,145,171,.17);overflow:hidden;}
+    .track i {height:100%;display:block;border-radius:99px;background:linear-gradient(90deg,#839ac0,#a68acb);}
+    .account-row strong{text-align:right;font-size:9px;}
+    .payee-list {border-radius:20px;padding:3px 14px;}
+    .payee {display:flex;align-items:center;gap:9px;padding:10px 0;border-bottom:1px solid rgba(127,140,164,.16);}
+    .payee:last-child{border:0;}
+    .avatar {width:31px;height:31px;border-radius:11px;display:grid;place-items:center;background:linear-gradient(145deg,#dbe6f5,#ece1f2);color:#4f6591;font-weight:800;font-size:10px;}
+    body.dark .avatar {background:linear-gradient(145deg,#36445b,#493d59);color:#dbe5f5;}
+    .payee-info {flex:1;min-width:0;}
+    .payee-info strong {display:block;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    .payee-info small {display:block;color:var(--muted);font-size:8px;margin-top:3px;}
+    .payee-amt {font-size:10px;font-weight:800;}
+    .nav {position:absolute;bottom:10px;left:11px;right:11px;border-radius:22px;padding:8px 5px 9px;display:grid;grid-template-columns:repeat(5,1fr);z-index:5;}
+    .nav-item {display:grid;justify-items:center;gap:3px;color:var(--muted);font-size:8px;padding:5px 0;}
+    .nav-item b {font-size:16px;font-weight:500;line-height:1;}
+    .nav-item.selected {color:var(--accent);font-weight:800;}
+    .nav-item.selected b {background:linear-gradient(145deg,rgba(161,181,216,.4),rgba(195,174,218,.48));width:37px;height:25px;border-radius:13px;display:grid;place-items:center;}
+    .home-indicator {position:absolute;bottom:4px;left:50%;transform:translateX(-50%);width:85px;height:3px;border-radius:9px;background:var(--ink);opacity:.44;z-index:6;}
+    /* Premium Liquid Glass preview refinement */
+    :root {
+      --bg:#e8edf6; --ink:#172235; --muted:#6e7b91; --accent:#536f9e;
+      --accent-2:#a18bc7; --income:#378a91; --rose:#bd7897;
+      --line:rgba(255,255,255,.64); --glass:rgba(241,246,255,.42);
+      --glass-strong:rgba(246,248,255,.70);
+      --shadow:0 16px 42px rgba(33,48,76,.13),0 3px 10px rgba(43,56,82,.07);
+    }
+    body { background:radial-gradient(ellipse at 12% 4%,rgba(131,199,206,.36),transparent 31%),radial-gradient(ellipse at 88% 27%,rgba(161,139,199,.34),transparent 33%),radial-gradient(ellipse at 54% 100%,rgba(83,111,158,.16),transparent 43%),#e8edf6; }
+    body.dark {
+      --bg:#111827; --ink:#f2f5fb; --muted:#a7b3c6; --accent:#a9bfdf;
+      --accent-2:#c1a9e4; --income:#83c7ce; --rose:#e4b1c5;
+      --line:rgba(238,244,255,.20); --glass:rgba(32,45,67,.50);
+      --glass-strong:rgba(32,45,67,.82);
+      --shadow:0 20px 52px rgba(0,0,0,.31),0 3px 12px rgba(0,0,0,.18);
+      background:radial-gradient(ellipse at 9% 5%,rgba(83,111,158,.42),transparent 33%),radial-gradient(ellipse at 92% 30%,rgba(161,139,199,.25),transparent 34%),radial-gradient(ellipse at 50% 100%,rgba(131,199,206,.13),transparent 44%),#111827;
+    }
+    .phone { background:var(--bg); }
+    .glass,.metric,.activity-card,.chart,.kpi,.tabs,.payee-list,.nav,.mode,.icon-btn {
+      background:linear-gradient(145deg,rgba(255,255,255,.22),rgba(255,255,255,.035)),var(--glass);
+      border:1px solid rgba(255,255,255,.35);
+      box-shadow:inset 0 1px 0 rgba(255,255,255,.48),inset 0 -1px 0 rgba(255,255,255,.08),var(--shadow);
+      backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);
+    }
+    body.dark .glass,body.dark .metric,body.dark .activity-card,body.dark .chart,body.dark .kpi,body.dark .tabs,body.dark .payee-list,body.dark .nav,body.dark .mode,body.dark .icon-btn {
+      background:linear-gradient(145deg,rgba(255,255,255,.12),rgba(255,255,255,.018)),var(--glass);
+      border-color:rgba(239,245,255,.18);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 -1px 0 rgba(255,255,255,.04),var(--shadow);
+    }
+    .hero { background:linear-gradient(135deg,rgba(32,45,67,.94),rgba(64,88,128,.89) 55%,rgba(94,79,127,.88));border:1px solid rgba(255,255,255,.40);box-shadow:inset 0 1px 0 rgba(255,255,255,.52),0 20px 42px rgba(45,62,96,.28); }
+    .hero:before { width:230px;height:230px;right:-80px;top:-120px;border:1px solid rgba(255,255,255,.42);background:radial-gradient(circle at 34% 62%,rgba(255,255,255,.32),rgba(131,199,206,.12) 30%,transparent 67%);box-shadow:0 0 0 18px rgba(255,255,255,.035),0 0 0 38px rgba(161,139,199,.055); }
+    .hero:after { width:170px;height:170px;right:54px;bottom:-132px;background:radial-gradient(circle,rgba(161,139,199,.22),transparent 70%);border:0; }
+    .hero-value {font-size:34px;margin-top:9px;}
+    .hero-spark {position:absolute;right:18px;top:54px;width:106px;height:37px;opacity:.82;filter:drop-shadow(0 0 5px rgba(131,199,206,.54));}
+    .hero-foot {align-items:center;margin-top:16px;padding-top:12px;border-top:1px solid rgba(255,255,255,.19);}
+    .trend {background:rgba(131,199,206,.18);border:1px solid rgba(190,242,237,.30);color:#d7fff4;}
+    .metric,.kpi,.activity-card,.chart,.payee-list {border-radius:21px;}
+    .nav {bottom:13px;left:15px;right:15px;padding:7px 7px 8px;border-radius:25px;background:rgba(239,244,252,.58);}
+    body.dark .nav {background:rgba(22,32,49,.68);}
+    .nav-item {gap:4px;transition:transform .2s ease,color .2s ease;font-size:8px;}
+    .nav-item b {width:27px;height:25px;display:grid;place-items:center;font-size:0;font-weight:500;}
+    .nav-item b svg {width:19px;height:19px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round;}
+    .nav-item.selected b {width:42px;height:29px;background:linear-gradient(135deg,rgba(131,199,206,.44),rgba(161,139,199,.50));box-shadow:inset 0 1px 0 rgba(255,255,255,.60),0 4px 14px rgba(83,111,158,.18);}
+    .nav-item.selected {transform:translateY(-1px);}
+    .avatar {border-radius:50%;background:linear-gradient(145deg,rgba(131,199,206,.42),rgba(161,139,199,.48));box-shadow:inset 0 1px 0 rgba(255,255,255,.66);}
+    body.dark .avatar {background:linear-gradient(145deg,rgba(83,111,158,.62),rgba(161,139,199,.52));}
+    .payee {padding:11px 0;}
+    .payee-amt {letter-spacing:-.025em;}
+    .period {padding:3px;border-radius:99px;width:max-content;background:var(--glass);border:1px solid var(--line);box-shadow:inset 0 1px 0 rgba(255,255,255,.42);}
+    .period span {min-width:37px;text-align:center;cursor:pointer;transition:all .18s ease;}
+    .period .on {background:linear-gradient(135deg,#536f9e,#7188b1);box-shadow:0 3px 9px rgba(48,67,104,.24);}
+    .flow-col i {position:relative;box-shadow:inset 0 1px 0 rgba(255,255,255,.42);}
+    .flow-col i.out {background:linear-gradient(180deg,#d5c4ed,#a18bc7);}
+    .flow-col i:last-child {filter:drop-shadow(0 0 2px rgba(161,139,199,.18));}
+    .chart-title {margin-bottom:16px;}
+    button:focus-visible,.period span:focus-visible {outline:2px solid var(--accent);outline-offset:3px;}
+    @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+    /* Brighter, more iridescent Liquid Glass palette from the reference */
+    :root {
+      --bg:#e9f1ff; --ink:#15233b; --muted:#60718f; --accent:#436bd7;
+      --accent-2:#925fff; --income:#149b74; --rose:#d84983;
+      --line:rgba(255,255,255,.76); --glass:rgba(255,255,255,.48);
+      --glass-strong:rgba(255,255,255,.78);
+      --shadow:0 14px 34px rgba(76,101,164,.13),0 3px 9px rgba(110,91,171,.09);
+    }
+    body {background:radial-gradient(ellipse at 8% 7%,rgba(104,191,255,.52),transparent 34%),radial-gradient(ellipse at 91% 18%,rgba(190,142,255,.45),transparent 35%),radial-gradient(ellipse at 40% 91%,rgba(122,222,224,.29),transparent 38%),radial-gradient(ellipse at 87% 88%,rgba(255,174,218,.24),transparent 36%),#e9f1ff;}
+    .phone {background:radial-gradient(ellipse at 9% 0%,rgba(116,204,255,.30),transparent 40%),radial-gradient(ellipse at 92% 22%,rgba(201,159,255,.32),transparent 42%),linear-gradient(155deg,#f6f8ff,#e5edff 58%,#f5eaff);}
+    .phone:before {content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 96% 22%,rgba(255,255,255,.72),transparent 32%);z-index:0;}
+    .screen,.nav,.home-indicator {z-index:1;}
+    .brand {color:#3567df;}
+    .appbar {align-items:center;}
+    .appbar h2.greeting {font-size:20px;line-height:1.12;letter-spacing:-.045em;margin-top:6px;}
+    .appbar h2.greeting span {color:#1a2942;}
+    .hero {color:#fff;background:linear-gradient(118deg,rgba(78,168,255,.98),rgba(125,139,255,.96) 49%,rgba(196,107,245,.94) 100%);border:1px solid rgba(255,255,255,.76);box-shadow:inset 0 1px 0 rgba(255,255,255,.78),inset 0 -1px 0 rgba(91,104,215,.16),0 16px 34px rgba(89,111,215,.26),0 0 28px rgba(152,126,255,.18);}
+    .hero:before {width:250px;height:250px;right:-88px;top:-126px;background:radial-gradient(circle at 34% 62%,rgba(255,255,255,.72),rgba(255,255,255,.22) 24%,rgba(104,225,255,.18) 43%,transparent 68%);border-color:rgba(255,255,255,.7);box-shadow:0 0 0 18px rgba(255,255,255,.11),0 0 0 38px rgba(255,255,255,.065);}
+    .hero:after {width:190px;height:190px;right:28px;bottom:-147px;background:radial-gradient(circle,rgba(255,255,255,.45),rgba(255,154,231,.25) 38%,transparent 72%);}
+    .hero-top {color:rgba(255,255,255,.91);}
+    .hero-value {text-shadow:0 2px 16px rgba(47,70,177,.18);}
+    .hero-spark {filter:drop-shadow(0 0 6px rgba(255,255,255,.88));}
+    .trend {background:rgba(19,69,153,.30);border-color:rgba(255,255,255,.32);}
+    .metric {background:linear-gradient(145deg,rgba(255,255,255,.76),rgba(231,239,255,.50)),rgba(255,255,255,.48);border-color:rgba(255,255,255,.83);box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 10px 20px rgba(88,116,176,.11);}
+    .metric:nth-child(2) {background:linear-gradient(145deg,rgba(223,255,245,.82),rgba(245,255,253,.55));}
+    .metric:nth-child(3) {background:linear-gradient(145deg,rgba(244,233,255,.82),rgba(255,249,255,.55));}
+    .bank-card.front {background:linear-gradient(120deg,#168fca,#476af0 52%,#a25ce2);border:1px solid rgba(255,255,255,.64);box-shadow:inset 0 1px 0 rgba(255,255,255,.64),0 14px 29px rgba(61,102,209,.26);}
+    .bank-card.back {background:linear-gradient(120deg,#db72b9,#8963d8 55%,#547cdb);}
+    .bank-card.front:after {border-color:rgba(255,255,255,.38);box-shadow:0 0 0 17px rgba(255,255,255,.09),0 0 0 34px rgba(255,255,255,.055);}
+    .nav {background:rgba(249,251,255,.70);border-color:rgba(255,255,255,.88);box-shadow:inset 0 1px 0 rgba(255,255,255,.98),0 10px 28px rgba(71,97,167,.15);}
+    .nav-item.selected {color:#365fd4;}
+    .nav-item.selected b {background:linear-gradient(145deg,rgba(105,166,255,.34),rgba(181,139,255,.36));box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 3px 12px rgba(83,111,224,.20);}
+    .tabs .active,.period .on {background:linear-gradient(135deg,#4d76ed,#8564e9);color:#fff;}
+    .flow-col i {background:linear-gradient(180deg,#60d3d5,#358cca);}
+    .flow-col i.out {background:linear-gradient(180deg,#dda3ff,#9366e8);}
+    .donut {background:conic-gradient(#4989ee 0 34%,#aa75ef 34% 58%,#3ec7bd 58% 77%,#ee86b1 77% 90%,#d8e2f4 90% 100%);}
+    .track i {background:linear-gradient(90deg,#59bdf0,#7663ed);}
+    .avatar {color:#315bc1;}
+    body.dark {
+      --bg:#0c1428; --ink:#f4f6ff; --muted:#a4b2cf; --accent:#b5c7ff;
+      --accent-2:#be88ff; --income:#5de0ad; --rose:#ff84ad;
+      --line:rgba(205,224,255,.22); --glass:rgba(15,29,57,.58); --glass-strong:rgba(23,36,68,.86);
+      --shadow:0 20px 48px rgba(0,0,0,.42),0 0 24px rgba(93,91,212,.12);
+      background:radial-gradient(ellipse at 8% 4%,rgba(38,93,170,.47),transparent 34%),radial-gradient(ellipse at 91% 16%,rgba(123,56,197,.40),transparent 36%),radial-gradient(ellipse at 56% 100%,rgba(20,148,175,.18),transparent 40%),#0c1428;
+    }
+    body.dark .phone {background:radial-gradient(ellipse at 12% 7%,rgba(27,84,151,.29),transparent 42%),radial-gradient(ellipse at 93% 28%,rgba(103,48,163,.28),transparent 44%),#0d1730;}
+    body.dark .appbar h2.greeting span {color:#f4f6ff;}
+    body.dark .hero {background:linear-gradient(118deg,#123867,#382c81 53%,#562b87);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 18px 42px rgba(43,71,165,.28),0 0 26px rgba(139,74,239,.22);}
+    body.dark .metric {background:linear-gradient(145deg,rgba(69,107,162,.34),rgba(25,40,72,.74));border-color:rgba(205,224,255,.20);}
+    body.dark .metric:nth-child(2) {background:linear-gradient(145deg,rgba(24,107,98,.38),rgba(21,43,67,.78));}
+    body.dark .metric:nth-child(3) {background:linear-gradient(145deg,rgba(115,57,144,.42),rgba(35,36,78,.78));}
+    body.dark .nav {background:rgba(13,24,48,.78);border-color:rgba(205,224,255,.23);}
+    body.dark .nav-item.selected b {background:linear-gradient(145deg,rgba(78,133,245,.52),rgba(160,86,236,.53));box-shadow:0 0 19px rgba(132,91,255,.38),inset 0 1px 0 rgba(255,255,255,.40);}
+    body.dark .bank-card.front {background:linear-gradient(120deg,#124e72,#344fbc 52%,#6a39ac);}
+    @media(prefers-reduced-motion:no-preference){.hero-spark circle{animation:spark-pulse 2.8s ease-in-out infinite alternate}@keyframes spark-pulse{from{opacity:.65}to{opacity:1}}}
+    @media(max-width:760px) { body{padding:16px 10px 24px;} .stage-head{max-width:393px;margin:0 auto 15px;} .phones{grid-template-columns:minmax(0,393px);gap:24px;} .phone{height:min(820px,calc(100svh - 108px));min-height:690px;} }
+  </style>
+</head>
+<body>
+  <main class="stage">
+    <header class="stage-head">
+      <div><h1>My Finance · visual preview</h1><p>Premium Liquid Glass · midnight, steel blue, lavender & aqua</p></div>
+      <button class="mode" id="mode" type="button">◐ &nbsp;Switch to dark</button>
+    </header>
+    <div class="phones">
+      <section class="phone-wrap" aria-label="Home screen preview">
+        <div class="phone-label">Home · Wallet</div>
+        <div class="phone">
+          <div class="screen">
+            <div class="status"><span>9:41 ◉ ◌</span><span class="sys">◆ ◔ ▰ 86%</span></div>
+            <header class="appbar"><div><div class="brand">MY FINANCE</div><h2 class="greeting">Good morning,<br><span>Tamoghna 👋</span></h2></div><div class="actions"><button class="icon-btn" aria-label="Notifications">♧</button><button class="icon-btn" aria-label="Setup">⚙</button></div></header>
+            <section class="hero">
+              <div class="hero-top"><span>Net worth</span><span>Updated just now · INR</span></div>
+              <div class="hero-value">₹4,82,650</div>
+              <svg class="hero-spark" viewBox="0 0 110 40" aria-label="Sample net worth trend, rising"><path d="M2 32 C14 27 17 30 26 22 S41 24 50 17 S65 22 72 12 S88 16 108 3" fill="none" stroke="#b9f0e8" stroke-width="2.5" stroke-linecap="round"/><circle cx="108" cy="3" r="3" fill="#e6fffa"/></svg>
+              <div class="hero-foot"><div><span>Assets</span><strong>₹6,14,200</strong></div><div><span>Liabilities</span><strong>₹1,31,550</strong></div><div class="trend">↗ 4.8%</div></div>
+            </section>
+            <div class="metrics">
+              <div class="metric glass"><small>This month</small><strong>₹28,460 out</strong></div>
+              <div class="metric glass"><small>Income</small><strong><i class="dot"></i>₹72,000</strong></div>
+              <div class="metric glass"><small>Review</small><strong>3 items</strong></div>
+            </div>
+            <div class="section"><strong>Your cards</strong><span>2 cards &nbsp; · &nbsp; swipe to switch</span></div>
+            <div class="wallet">
+              <article class="bank-card back"><div class="card-top"><span class="card-bank">AXIS BANK</span><span>VISA</span></div><div class="card-amount">₹8,420</div><div class="card-bottom"><span>•••• 9315 &nbsp; · &nbsp; expires 08/28</span><span>outstanding</span></div></article>
+              <article class="bank-card front"><div class="card-top"><span class="card-bank">SBI CARD</span><span>SIMPLYCLICK · VISA</span></div><div class="card-amount">₹16,566</div><div class="card-bottom"><span>•••• 5173 &nbsp; · &nbsp; expires 11/29</span><span>outstanding</span></div></article>
+            </div>
+            <div class="dots"><i></i><i></i></div>
+            <div class="section"><strong>Recent activity</strong><span>See all&nbsp; ↗</span></div>
+            <section class="activity-card glass">
+              <div class="activity-head"><strong>Cash flow · this month</strong><span>View insights →</span></div>
+              <div class="bars">
+                <div class="bar-group"><div class="bar-pair"><i class="bar in" style="height:32px"></i><i class="bar" style="height:20px"></i></div><small>W1</small></div>
+                <div class="bar-group"><div class="bar-pair"><i class="bar in" style="height:44px"></i><i class="bar" style="height:27px"></i></div><small>W2</small></div>
+                <div class="bar-group"><div class="bar-pair"><i class="bar in" style="height:25px"></i><i class="bar" style="height:42px"></i></div><small>W3</small></div>
+                <div class="bar-group"><div class="bar-pair"><i class="bar in" style="height:48px"></i><i class="bar" style="height:31px"></i></div><small>W4</small></div>
+              </div>
+            </section>
+            <div class="section"><strong>Latest transactions</strong><span>All activity →</span></div>
+            <section class="payee-list glass">
+              <div class="payee"><div class="avatar">F</div><div class="payee-info"><strong>Fresh groceries</strong><small>Food & dining · HDFC Bank · Today</small></div><div class="payee-amt">−₹1,240</div></div>
+              <div class="payee"><div class="avatar">S</div><div class="payee-info"><strong>Salary credit</strong><small>Income · HSBC Bank · Today</small></div><div class="payee-amt" style="color:var(--income)">+₹72,000</div></div>
+            </section>
+          </div>
+          <nav class="nav glass" aria-label="Main navigation"><div class="nav-item selected"><b><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg></b><span>Home</span></div><div class="nav-item"><b><svg viewBox="0 0 24 24"><path d="M12 3v18M7 8l5-5 5 5M7 16l5 5 5-5"/></svg></b><span>Activity</span></div><div class="nav-item"><b><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg></b><span>Plans</span></div><div class="nav-item"><b><svg viewBox="0 0 24 24"><path d="M12 3 14.5 9.5 21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z"/></svg></b><span>Ask</span></div><div class="nav-item"><b><svg viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/><circle cx="8" cy="5" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="10" cy="19" r="1"/></svg></b><span>Review</span></div></nav>
+          <div class="home-indicator"></div>
+        </div>
+      </section>
+      <section class="phone-wrap" aria-label="Activity Insights screen preview">
+        <div class="phone-label">Activity · Insights</div>
+        <div class="phone">
+          <div class="screen">
+            <div class="status"><span>9:41 ◉ ◌</span><span class="sys">◆ ◔ ▰ 86%</span></div>
+            <header class="appbar"><div><div class="brand">MY FINANCE &nbsp;·&nbsp; v0.1.24 &nbsp;·&nbsp; build 25</div><h2>Activity</h2></div><div class="actions"><button class="icon-btn" aria-label="Refresh">↻</button></div></header>
+            <div class="tabs glass"><span>Transactions</span><span class="active">Insights</span></div>
+            <div class="period" role="group" aria-label="Insights time period"><span class="glass" tabindex="0">1M</span><span class="glass" tabindex="0">3M</span><span class="on" tabindex="0">6M</span><span class="glass" tabindex="0">12M</span></div>
+            <div class="kpis"><div class="kpi glass"><small>Money out</small><strong>₹1,84,620</strong><em>142 payments</em></div><div class="kpi glass"><small>Money in</small><strong>₹4,32,000</strong><em>18 deposits</em></div></div>
+            <section class="chart glass">
+              <div class="chart-title"><strong>Cash flow</strong><div class="legend"><span><b></b>In</span><span><b class="out"></b>Out</span></div></div>
+              <div class="flow-bars"><div class="flow-col"><i style="height:62px"></i><i class="out" style="height:34px"></i></div><div class="flow-col"><i style="height:45px"></i><i class="out" style="height:53px"></i></div><div class="flow-col"><i style="height:70px"></i><i class="out" style="height:42px"></i></div><div class="flow-col"><i style="height:52px"></i><i class="out" style="height:61px"></i></div><div class="flow-col"><i style="height:83px"></i><i class="out" style="height:48px"></i></div><div class="flow-col"><i style="height:67px"></i><i class="out" style="height:57px"></i></div></div>
+              <div class="months"><span>Jun</span><span>Jul</span><span>Aug</span><span>Sep</span><span>Oct</span><span>Nov</span></div>
+            </section>
+            <section class="chart glass">
+              <div class="chart-title"><strong>Spending by category</strong><span style="font-size:9px;color:var(--muted)">₹1.84L</span></div>
+              <div class="split"><div class="donut"><span>6 months<br/>spending</span></div><div class="legend-list"><div class="legend-row"><i class="swatch"></i>Home & bills <b style="margin-left:auto;color:var(--ink)">34%</b></div><div class="legend-row"><i class="swatch s2"></i>Food & dining <b style="margin-left:auto;color:var(--ink)">24%</b></div><div class="legend-row"><i class="swatch s3"></i>Transport <b style="margin-left:auto;color:var(--ink)">19%</b></div><div class="legend-row"><i class="swatch s4"></i>Shopping <b style="margin-left:auto;color:var(--ink)">13%</b></div></div></div>
+            </section>
+            <section class="chart glass">
+              <div class="chart-title"><strong>Food & dining</strong><span style="font-size:9px;color:var(--muted)">Paid from</span></div>
+              <div class="account-row"><span>HDFC Bank</span><div class="track"><i style="width:82%"></i></div><strong>₹12,480</strong></div>
+              <div class="account-row"><span>Axis Credit</span><div class="track"><i style="width:57%;background:linear-gradient(90deg,#bd9bc8,#b26f91)"></i></div><strong>₹8,760</strong></div>
+              <div class="account-row"><span>SBI Card</span><div class="track"><i style="width:28%;background:linear-gradient(90deg,#7cc0ca,#438c97)"></i></div><strong>₹4,320</strong></div>
+            </section>
+            <div class="section"><strong>Who you paid</strong><span>Top payees · 6 months</span></div>
+            <section class="payee-list glass">
+              <div class="payee"><div class="avatar">A</div><div class="payee-info"><strong>Amazon</strong><small>Shopping · SBI Card · 18 Nov</small></div><div class="payee-amt">₹14,280</div></div>
+              <div class="payee"><div class="avatar">Z</div><div class="payee-info"><strong>Zomato</strong><small>Food & dining · HDFC Bank · 17 Nov</small></div><div class="payee-amt">₹8,450</div></div>
+              <div class="payee"><div class="avatar">U</div><div class="payee-info"><strong>Uber</strong><small>Transport · Axis Credit · 16 Nov</small></div><div class="payee-amt">₹6,120</div></div>
+            </section>
+            <p style="font-size:9px;color:var(--muted);line-height:1.45;margin:12px 3px">Transfers between your own accounts are excluded from spending. Figures come from Firefly and are shown in INR.</p>
+          </div>
+          <nav class="nav glass" aria-label="Main navigation"><div class="nav-item"><b><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg></b><span>Home</span></div><div class="nav-item selected"><b><svg viewBox="0 0 24 24"><path d="M12 3v18M7 8l5-5 5 5M7 16l5 5 5-5"/></svg></b><span>Activity</span></div><div class="nav-item"><b><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg></b><span>Plans</span></div><div class="nav-item"><b><svg viewBox="0 0 24 24"><path d="M12 3 14.5 9.5 21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z"/></svg></b><span>Ask</span></div><div class="nav-item"><b><svg viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/><circle cx="8" cy="5" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="10" cy="19" r="1"/></svg></b><span>Review</span></div></nav>
+          <div class="home-indicator"></div>
+        </div>
+      </section>
+    </div>
+  </main>
+  <script>
+    document.getElementById('mode').addEventListener('click', (event) => {
+      document.body.classList.toggle('dark');
+      event.currentTarget.textContent = document.body.classList.contains('dark') ? '☼  Switch to light' : '◐  Switch to dark';
+    });
+    document.querySelectorAll('.period span').forEach((item) => {
+      item.addEventListener('click', () => {
+        document.querySelectorAll('.period span').forEach((option) => option.classList.remove('on'));
+        item.classList.add('on');
+      });
+      item.addEventListener('keydown', (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); item.click(); } });
+    });
+  </script>
+</body>
+</html>
